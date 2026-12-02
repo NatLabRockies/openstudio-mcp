@@ -882,6 +882,44 @@ def test_wait_for_datapoint_completion_treats_failure_message_as_failure(monkeyp
     assert "datapoint failure" in result["error"]
 
 
+def _failed_status(*_args, **_kwargs):
+    return {"ok": True, "done": False, "failed": True, "status": "failed"}
+
+
+def test_wait_for_analysis_reports_failed_analysis_as_not_ok(monkeypatch):
+    # get_analysis_status says ok: true (the status request itself worked); that must not
+    # override ok: false for an analysis that failed (#282).
+    monkeypatch.setattr(operations, "get_analysis_status", _failed_status)
+
+    result = operations.wait_for_analysis("analysis-123", server_url="http://osa:8080", poll_interval_seconds=1)
+
+    assert result["ok"] is False
+    assert result["failed"] is True
+    assert "failed" in result["error"]
+
+
+def test_submit_wait_download_stops_after_failed_analysis(monkeypatch):
+    monkeypatch.setattr(operations, "submit_analysis", lambda **_kwargs: {"ok": True, "analysis_id": "analysis-123"})
+    monkeypatch.setattr(operations, "get_analysis_status", _failed_status)
+
+    def no_download(*_args, **_kwargs):
+        raise AssertionError("download must not run after a failed analysis")
+
+    monkeypatch.setattr(operations, "download_analysis_data", no_download)
+
+    result = operations.submit_wait_download(
+        "project-1",
+        "analysis.json",
+        "out",
+        server_url="http://osa:8080",
+        poll_interval_seconds=1,
+    )
+
+    assert result["ok"] is False
+    assert result["stage"] == "wait"
+    assert result["status"]["ok"] is False
+
+
 def test_validate_analysis_package_accepts_osaf_fixture_layout():
     validation = operations.validate_analysis_package(
         str(FIXTURE_ANALYSIS_ZIP),

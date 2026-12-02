@@ -3020,7 +3020,7 @@ def wait_for_analysis(
         if last_status["done"]:
             return {"ok": True, **last_status}
         if last_status["failed"]:
-            return {"ok": False, "error": f"Analysis failed with status {last_status['status']}.", **last_status}
+            return {**last_status, "ok": False, "error": f"Analysis failed with status {last_status['status']}."}
         time.sleep(poll_interval_seconds)
 
     return {
