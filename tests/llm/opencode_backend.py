@@ -53,6 +53,7 @@ def parse_opencode_jsonl(raw: str | None) -> runner.AgentResult:
     usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
     cost = 0.0
     is_error = False
+    retries = 0
 
     for line in (raw or "").strip().splitlines():
         try:
@@ -85,6 +86,8 @@ def parse_opencode_jsonl(raw: str | None) -> runner.AgentResult:
             usage["output_tokens"] += tokens.get("output", 0)
             usage["cache_read_input_tokens"] += (tokens.get("cache") or {}).get("read", 0)
             cost += part.get("cost", 0) or 0
+        elif etype == "retry":  # opencode waits out 429/5xx itself; count it
+            retries += 1
         elif etype == "error":
             is_error = True
             texts.append(json.dumps(obj.get("error", {})))
@@ -95,6 +98,7 @@ def parse_opencode_jsonl(raw: str | None) -> runner.AgentResult:
         "usage": usage,
         "total_cost_usd": cost,
         "num_turns": sum(1 for m in messages if m["type"] == "assistant"),
+        "provider_retries": retries,
     }
     return runner.AgentResult(messages=messages, result=result, raw_ndjson=raw or "")
 

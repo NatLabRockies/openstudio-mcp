@@ -307,6 +307,11 @@ class AgentResult:
         return sorted(found)
 
     @property
+    def provider_retries(self) -> int:
+        """Provider-side retries (rate limits, 5xx) the CLI waited through; opencode only."""
+        return self.result.get("provider_retries", 0)
+
+    @property
     def stats(self) -> dict:
         """Summary stats for benchmarking."""
         return {
@@ -326,6 +331,7 @@ class AgentResult:
             "agent_cwd": self.agent_cwd,
             "dropped_files": self.dropped_files,
             "is_timeout": self.is_error and "Timed out" in self.final_text,
+            "provider_retries": self.provider_retries,
             "code_mode_active": bool(self.code_mode_tool_calls),
             "code_executions": sum(
                 1 for c in self.mcp_tool_calls

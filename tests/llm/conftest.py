@@ -492,7 +492,11 @@ def pytest_runtest_logreport(report):
         elif not report.passed and prop_name == "recovered":
             recovered = bool(prop_value)
     if failure_mode is None and not report.passed and _last_result:
-        if _last_result.is_error and "Timed out" in _last_result.final_text:
+        # A provider rate limit or outage is not a model failure: keep it out of
+        # the timeout/no_mcp_tool buckets so pass rates can exclude it.
+        if _last_result.provider_retries:
+            failure_mode = "rate_limited"
+        elif _last_result.is_error and "Timed out" in _last_result.final_text:
             failure_mode = "timeout"
         elif not _last_result.tool_names:
             failure_mode = "no_mcp_tool"

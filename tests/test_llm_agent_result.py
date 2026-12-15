@@ -507,3 +507,19 @@ def test_opencode_rejects_model_without_provider(monkeypatch):
     monkeypatch.setenv("LLM_TESTS_MODEL", "sonnet")
     with pytest.raises(ValueError, match="provider/model"):
         run_agent("hello")
+
+
+def test_parse_opencode_jsonl_counts_provider_retries():
+    # Regression: Gemini free-tier 429s made opencode wait out retries until the
+    # harness timeout, recorded as model "timeout" failures; retries must be
+    # counted so conftest can classify the row as rate_limited.
+    from llm.opencode_backend import parse_opencode_jsonl
+    retry = {"type": "retry", "attempt": 2, "error": {
+        "type": "provider.rate-limit", "status": 429,
+        "message": "Rate limit exceeded (limit: 20 requests per day on Free Tier)"}}
+    r = parse_opencode_jsonl(_ndjson(
+        {"type": "step_start", "part": {"type": "step-start"}}, retry, retry,
+    ))
+    assert r.provider_retries == 2
+    assert r.stats["provider_retries"] == 2
+    assert parse_opencode_jsonl(_ndjson(_oc_step(10, 1, 0, 0.0))).provider_retries == 0
