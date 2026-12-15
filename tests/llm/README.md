@@ -41,7 +41,7 @@ LLM_TESTS_ENABLED=1 LLM_TESTS_RETRIES=2 pytest tests/llm/ -v
 | `LLM_TESTS_MAX_PROMPTS` | `300` | Hard cap on Claude invocations per run |
 | `LLM_TESTS_RUNS_DIR` | `/tmp/llm-test-runs` | Host path mounted as `/runs` in Docker |
 | `LLM_TESTS_MEASURES_DIR` | `/tmp/llm-test-measures` | Host path mounted as `/measures` (persists custom measures across the per-prompt containers) |
-| `LLM_TESTS_PROVIDER` | `claude` | Agent backend: `claude`, `codex` or `opencode` (codex and opencode prepend the system prompt to the user prompt; no allowed-tools/max-turns equivalent). opencode needs `LLM_TESTS_MODEL` as `provider/model` and sends every openstudio tool schema up front (no client tool discovery); see `opencode_backend.py` |
+| `LLM_TESTS_PROVIDER` | `claude` | Agent backend: `claude`, `codex` or `opencode` (codex and opencode prepend the system prompt to the user prompt; no allowed-tools/max-turns equivalent). opencode needs `LLM_TESTS_MODEL` as `provider/model` and sends every openstudio tool schema up front (no client tool discovery) and denies host shell/edit tools; see `opencode_backend.py` |
 | `LLM_TESTS_CODEX_CMD` | (auto) | codex CLI path override (default: PATH, then the Windows install dir) |
 | `LLM_TESTS_IMAGE` | `openstudio-mcp:dev` | MCP server image — sweeps pin the release tag |
 | `LLM_TESTS_ARM` | `full` | Assistance-layer ablation (see below) |

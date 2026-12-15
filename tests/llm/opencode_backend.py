@@ -11,6 +11,8 @@ which confounded the 2026-04 CodeMode benchmark.
   opencode's data dir (``opencode auth login`` / provider env keys).
 - ``--standalone`` runs a private server: the shared background service
   ignores per-call env and would merge in the user's config.
+- Host shell and file-edit tools are always denied, so every opencode leg is
+  effectively the claude "nohost" arm.
 - No system-prompt flag: the system prompt is prepended to the user prompt
   (same as codex). allowed_tools/max_turns have no equivalent and are ignored.
 """
@@ -42,8 +44,11 @@ def write_config(config_home: Path) -> None:
               "command": ["docker", *runner._docker_mcp_args()]}
     cfg_dir = config_home / "opencode"
     cfg_dir.mkdir(parents=True, exist_ok=True)
+    # No host shell or file writes: in the 2026-12-15 smoke run a broken CodeMode
+    # sandbox led the agent to pip-install packages into the host's Python.
     (cfg_dir / "opencode.json").write_text(json.dumps(
-        {"$schema": "https://opencode.ai/config.json", "mcp": {_SERVER: server}}))
+        {"$schema": "https://opencode.ai/config.json", "mcp": {_SERVER: server},
+         "permission": {"shell": "deny", "edit": "deny"}}))
 
 
 def parse_opencode_jsonl(raw: str | None) -> runner.AgentResult:
@@ -113,8 +118,6 @@ def run_opencode(
     use_mcp: bool = True,
 ) -> runner.AgentResult:
     """``opencode run`` backend; model is ``provider/model`` (e.g. google/gemini-3.6-flash)."""
-    if "nohost" in os.environ.get("LLM_TESTS_ARM", ""):
-        raise ValueError("arm 'nohost' is claude-only: opencode has no per-tool disable flag")
     model = model or os.environ.get("LLM_TESTS_MODEL")
     if not model or "/" not in model:
         raise ValueError(f"opencode needs LLM_TESTS_MODEL as provider/model, got {model!r}")

@@ -492,6 +492,8 @@ def test_opencode_config_exposes_only_openstudio_directly(monkeypatch, tmp_path)
     monkeypatch.setenv("LLM_TESTS_CODE_MODE", "1")
     write_config(tmp_path / "cfg")
     mcp = json.loads((tmp_path / "cfg" / "opencode" / "opencode.json").read_text())["mcp"]
+    cfg = json.loads((tmp_path / "cfg" / "opencode" / "opencode.json").read_text())
+    assert cfg["permission"] == {"shell": "deny", "edit": "deny"}  # no host side effects
     assert list(mcp) == ["openstudio"]
     server = mcp["openstudio"]
     assert server["codemode"] is False
