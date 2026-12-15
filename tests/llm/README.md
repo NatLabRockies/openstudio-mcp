@@ -41,7 +41,7 @@ LLM_TESTS_ENABLED=1 LLM_TESTS_RETRIES=2 pytest tests/llm/ -v
 | `LLM_TESTS_MAX_PROMPTS` | `300` | Hard cap on Claude invocations per run |
 | `LLM_TESTS_RUNS_DIR` | `/tmp/llm-test-runs` | Host path mounted as `/runs` in Docker |
 | `LLM_TESTS_MEASURES_DIR` | `/tmp/llm-test-measures` | Host path mounted as `/measures` (persists custom measures across the per-prompt containers) |
-| `LLM_TESTS_PROVIDER` | `claude` | Agent backend: `claude` or `codex` (codex prepends the system prompt to the user prompt; no allowed-tools/max-turns equivalent) |
+| `LLM_TESTS_PROVIDER` | `claude` | Agent backend: `claude`, `codex` or `opencode` (codex and opencode prepend the system prompt to the user prompt; no allowed-tools/max-turns equivalent). opencode needs `LLM_TESTS_MODEL` as `provider/model` and sends every openstudio tool schema up front (no client tool discovery); see `opencode_backend.py` |
 | `LLM_TESTS_CODEX_CMD` | (auto) | codex CLI path override (default: PATH, then the Windows install dir) |
 | `LLM_TESTS_IMAGE` | `openstudio-mcp:dev` | MCP server image — sweeps pin the release tag |
 | `LLM_TESTS_ARM` | `full` | Assistance-layer ablation (see below) |
@@ -55,7 +55,7 @@ LLM_TESTS_ENABLED=1 LLM_TESTS_RETRIES=2 pytest tests/llm/ -v
 |-----|-----------------|-------|
 | `full` | nothing | all assistance layers on |
 | `noskills` | server-side knowledge tools (`list_skills`/`get_skill`/`recommend_tools`) | |
-| `nodiscovery` | client-side deferred tool search (loads every schema up front) | claude only; matches codex's native schema loading |
+| `nodiscovery` | client-side deferred tool search (loads every schema up front) | claude only; the `opencode` provider loads schemas up front natively (codex ≥ 0.16x defers MCP tools, verified 2026-12-15) |
 | `nodiscovery-noskills` | both of the above | |
 | `nohost` | host tools (Bash/Edit/Write/…) | claude only; codex sandbox cancels MCP calls if host tools are cut |
 | `codegen` | the MCP server itself | Arm C: agent scripts the SDK in a bare container (`test_11_codegen_arm.py`); opt-in, outcome-only grading |

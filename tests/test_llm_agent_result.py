@@ -424,3 +424,86 @@ def test_nodiscovery_arm_plumbing(monkeypatch):
 
     monkeypatch.setenv("CLAUDECODE", "1")
     assert "CLAUDECODE" not in _claude_env()
+
+
+def _oc_tool(call_id: str, tool: str, state: dict) -> dict:
+    return {"type": "tool_use", "part": {"type": "tool", "id": call_id, "tool": tool,
+                                         "state": state}}
+
+
+def _oc_step(inp: int, out: int, read: int, cost: float) -> dict:
+    return {"type": "step_finish", "part": {"type": "step-finish", "cost": cost, "tokens": {
+        "input": inp, "output": out, "reasoning": 0, "cache": {"read": read, "write": 0}}}}
+
+
+def test_parse_opencode_jsonl_normalizes_to_agent_result():
+    # Validates: opencode run --format json events map onto the same AgentResult
+    # shape as claude NDJSON (tool names, ok/error results, summed per-step usage).
+    # Fixture mirrors real opencode v2.4.5 output captured 2026-12-15.
+    from llm.opencode_backend import parse_opencode_jsonl
+    raw = _ndjson(
+        {"type": "step_start", "part": {"type": "step-start"}},
+        _oc_tool("c1", "openstudio_create_baseline_osm", {
+            "status": "completed", "input": {"name": "x"},
+            "output": '{"ok": true, "osm_path": "/runs/x.osm"}'}),
+        _oc_tool("c2", "openstudio_apply_measure", {
+            "status": "error", "input": {}, "error": "MCP error -32602: bad args"}),
+        _oc_tool("c3", "shell", {"status": "completed", "input": {"command": "ls"},
+                                 "output": "a.osm"}),
+        _oc_step(85182, 15, 0, 0.0256),
+        {"type": "step_start", "part": {"type": "step-start"}},
+        {"type": "text", "part": {"type": "text", "text": "Created x."}},
+        _oc_step(2176, 1, 83073, 0.0031),
+    )
+    r = parse_opencode_jsonl(raw)
+    assert r.tool_names == ["create_baseline_osm", "apply_measure"]
+    assert r.tool_ok("create_baseline_osm") is True
+    assert r.tool_ok("apply_measure") is False
+    assert r.results_for("create_baseline_osm")[0]["osm_path"] == "/runs/x.osm"
+    assert r.host_tool_counts == {"Bash": 1}  # opencode "shell" counts as a host escape
+    assert r.final_text == "Created x."
+    assert r.input_tokens == 87358
+    assert r.output_tokens == 16
+    assert r.cache_read_tokens == 83073
+    assert r.cost_usd == pytest.approx(0.0287, abs=1e-6)
+    assert r.is_error is False
+
+
+def test_parse_opencode_jsonl_flags_provider_error():
+    # Regression: an expired provider key (opencode emits a top-level "error"
+    # event and no tool calls) must surface as is_error, not as a silent no-tool fail.
+    from llm.opencode_backend import parse_opencode_jsonl
+    r = parse_opencode_jsonl(_ndjson(
+        {"type": "step_start", "part": {"type": "step-start"}},
+        {"type": "error", "error": {"type": "provider.auth", "message": "Token is expired"}},
+    ))
+    assert r.is_error is True
+    assert r.tool_names == []
+    assert "Token is expired" in r.final_text
+
+
+def test_opencode_config_exposes_only_openstudio_directly(monkeypatch, tmp_path):
+    # Validates: the opencode leg loads ONLY the openstudio server, with client
+    # Code Mode off (every tool schema up front) and the pinned image/code-mode env.
+    from llm.opencode_backend import write_config
+    monkeypatch.setenv("LLM_TESTS_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("LLM_TESTS_MEASURES_DIR", str(tmp_path / "measures"))
+    monkeypatch.setenv("LLM_TESTS_IMAGE", "openstudio-mcp:v9.9.9")
+    monkeypatch.setenv("LLM_TESTS_CODE_MODE", "1")
+    write_config(tmp_path / "cfg")
+    mcp = json.loads((tmp_path / "cfg" / "opencode" / "opencode.json").read_text())["mcp"]
+    assert list(mcp) == ["openstudio"]
+    server = mcp["openstudio"]
+    assert server["codemode"] is False
+    assert server["command"][0] == "docker"
+    assert "openstudio-mcp:v9.9.9" in server["command"]
+    assert "OSMCP_CODE_MODE=1" in server["command"]
+
+
+def test_opencode_rejects_model_without_provider(monkeypatch):
+    # Validates: a bare model name (opencode needs provider/model) fails before
+    # spawning a CLI that would silently fall back to the user's default model
+    monkeypatch.setenv("LLM_TESTS_PROVIDER", "opencode")
+    monkeypatch.setenv("LLM_TESTS_MODEL", "sonnet")
+    with pytest.raises(ValueError, match="provider/model"):
+        run_agent("hello")

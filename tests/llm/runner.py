@@ -789,5 +789,8 @@ def _write_mcp_config() -> Path:
     return path
 
 
-# Provider name -> backend callable (same signature as run_agent)
-_BACKENDS = {"claude": _run_claude, "codex": _run_codex}
+# Provider name -> backend callable (same signature as run_agent).
+# Imported last: opencode_backend uses this module's helpers.
+from .opencode_backend import run_opencode  # noqa: E402
+
+_BACKENDS = {"claude": _run_claude, "codex": _run_codex, "opencode": run_opencode}
