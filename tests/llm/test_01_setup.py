@@ -225,6 +225,29 @@ def test_run_baseline_simulation():
     assert not result.is_error, f"Simulation failed: {result.final_text}"
 
 
+def retrofit_problem(calls) -> str | None:
+    """Why the simulated file may lack the lighting cut, or None if it has it.
+
+    run_simulation simulates the file on disk, so the run must use the path
+    returned by a successful save that followed the last successful edit.
+    """
+    def ok(res):
+        return (res or {}).get("ok") is True
+
+    edits = [i for i, (n, _, r) in enumerate(calls) if n == "set_object_property" and ok(r)]
+    if not edits:
+        return "set_object_property never succeeded"
+    saves = [(i, r.get("osm_path")) for i, (n, _, r) in enumerate(calls)
+             if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
+    if not saves:
+        return "no successful save_osm_model after the last successful edit"
+    saved = {p for _, p in saves}
+    if not any(n == "run_simulation" and inp.get("osm_path") in saved
+               for i, (n, inp, _) in enumerate(calls) if i > saves[0][0]):
+        return f"run_simulation never ran the saved retrofit model {sorted(saved)}"
+    return None
+
+
 def test_run_retrofit_simulation():
     """Run a modified simulation (lighting 1.0 → 0.8 W/ft²) for compare_runs tests."""
     # Regression: #301 — the retrofit was a cooling setpoint offset on BASELINE_MODEL,
@@ -256,22 +279,15 @@ def test_run_retrofit_simulation():
         f"run_simulation not called. Tools: {tool_names}"
     )
 
-    # A fixture, not a graded case: a retried edit is fine as long as one landed
-    assert any(r.get("ok") is not False
-               for r in result.results_for("set_object_property")), (
-        "set_object_property never succeeded — retrofit would equal the baseline"
-    )
     assert "set_object_property" in tool_names, (
         f"Lighting retrofit not applied. Tools: {tool_names}"
     )
-    # run_simulation simulates the file on disk, so an unsaved edit is lost:
-    # the last save must follow the first edit
     sim_paths = [c["input"].get("osm_path") for c in result.mcp_tool_calls
                  if c["tool"].endswith("run_simulation")]
-    saves = [i for i, n in enumerate(tool_names) if n == "save_osm_model"]
-    assert saves and sim_paths and saves[-1] > tool_names.index("set_object_property"), (
-        f"Retrofit not saved after the edit, before simulating. Tools: {tool_names}"
-    )
+    # Results inside Code Mode `execute` are not visible; check order when they are
+    if not any(c["tool"].endswith("__execute") for c in result.mcp_tool_calls):
+        problem = retrofit_problem(result.calls_with_results())
+        assert problem is None, f"{problem}. Tools: {tool_names}"
     assert BASELINE_MODEL not in sim_paths, (
         f"Simulated the unmodified baseline file: {sim_paths}"
     )

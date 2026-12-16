@@ -103,6 +103,19 @@ class AgentResult:
                         })
         return calls
 
+    def calls_with_results(self) -> list[tuple[str, dict, dict | None]]:
+        """(tool, input, parsed result or None) for every MCP call, in call order."""
+        prefix = "mcp__openstudio__"
+        results = self.tool_results
+        return [
+            (block["name"].removeprefix(prefix), block.get("input", {}),
+             results.get(block.get("id", "")))
+            for msg in self.messages if msg.get("type") == "assistant"
+            for block in msg.get("message", {}).get("content", [])
+            if isinstance(block, dict) and block.get("type") == "tool_use"
+            and block["name"] not in BUILTIN_TOOLS
+        ]
+
     @property
     def mcp_tool_calls(self) -> list[dict]:
         """Only MCP tool calls (excluding ToolSearch, Bash, etc.)."""
