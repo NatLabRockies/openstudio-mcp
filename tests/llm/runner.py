@@ -200,9 +200,16 @@ class AgentResult:
                     res = results.get(block.get("id", ""))
                     if res is not None:
                         out.append(res)
-        # Inner Code Mode calls: only the ok flag is audited, not the result
-        out += [{"ok": c["ok"]} for c in self.inner_calls or [] if c["tool"] == name]
         return out
+
+    def oks_for(self, name: str) -> list[bool | None]:
+        """ok flag of every call to `name`, direct calls then Code Mode inner calls.
+
+        Inner calls carry only the audited ok flag, so they appear here and
+        not in results_for (content graders would read placeholder results).
+        """
+        oks = [r.get("ok") for r in self.results_for(name)]
+        return oks + [c["ok"] for c in self.inner_calls or [] if c["tool"] == name]
 
     def tool_ok(self, name: str) -> bool | None:
         """ok flag of the FIRST call to `name` (prefix-stripped match).
@@ -211,10 +218,8 @@ class AgentResult:
         boolean ok flag — asserts should use `is not False` so undeterminable
         results don't fail.
         """
-        results = self.results_for(name)
-        if not results:
-            return None
-        ok = results[0].get("ok")
+        oks = self.oks_for(name)
+        ok = oks[0] if oks else None
         return ok if isinstance(ok, bool) else None
 
     @property
@@ -826,18 +831,19 @@ def _code_mode_audit_file() -> Path | None:
     return d / "audit.jsonl"
 
 
-def read_inner_calls(audit_file: Path) -> list[dict]:
+def read_inner_calls(audit_file: Path) -> list[dict] | None:
     """Tool calls made inside Code Mode `execute`, from the server audit log.
 
     With Code Mode on, the client can only call search/get_schema/execute, so
     every other audited tool_call ran inside execute. A missing file (server
-    never started) reads as no calls.
+    never started, or could not open it) returns None, so graders fall back to
+    the regex over execute code instead of seeing "no calls".
     """
     calls = []
     try:
         lines = audit_file.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return calls
+        return None  # never written: unknown, not "no calls" (regex fallback applies)
     for line in lines:
         try:
             e = json.loads(line)

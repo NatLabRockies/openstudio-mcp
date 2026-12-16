@@ -452,7 +452,9 @@ def test_read_inner_calls_keeps_only_calls_made_inside_execute(tmp_path):
         {"tool": "run_simulation", "input": {}, "ok": False},
         {"tool": "set_object_property", "input": {}, "ok": True},
     ]
-    assert read_inner_calls(tmp_path / "missing.jsonl") == []
+    # Never written (server could not open it): unknown, so graders fall back
+    # to the regex over execute code instead of seeing "no calls"
+    assert read_inner_calls(tmp_path / "missing.jsonl") is None
 
 
 def test_read_inner_calls_orders_by_start_not_completion(tmp_path):
@@ -490,7 +492,9 @@ def test_code_mode_inner_calls_reach_every_grading_check():
     assert r.tool_names == ["list_spaces", "create_measure", "create_measure"]
     assert r.code_mode_tool_calls == ["list_spaces", "create_measure", "create_measure"]
     assert r.tool_ok("create_measure") is False  # first call failed
-    assert [x["ok"] for x in r.results_for("create_measure")] == [False, True]
+    assert r.oks_for("create_measure") == [False, True]
+    # Only ok flags are audited: content graders must not get placeholder results
+    assert r.results_for("create_measure") == []
     inner = [c for c in r.mcp_tool_calls if c["tool"] == "mcp__openstudio__create_measure"]
     assert inner[0]["input"] == {"name": "m1"}
 
@@ -530,3 +534,15 @@ def test_run_claude_code_mode_reads_the_server_audit(monkeypatch, tmp_path):
     r = runner.run_claude("hi")
     assert not any(a.endswith(":/audit") for a in seen["args"]), seen["args"]
     assert r.inner_calls is None
+
+
+def test_audit_args_max_parsing():
+    # Self-review of #305: only an explicit 0 disables truncation; a blank or
+    # invalid MCP_AUDIT_ARGS_MAX must not unlock full args or crash startup
+    from mcp_server.audit import _args_max
+    assert _args_max(None) == 300
+    assert _args_max("") == 300
+    assert _args_max("abc") == 300
+    assert _args_max("-5") == 300
+    assert _args_max("0") == 0
+    assert _args_max(" 120 ") == 120
