@@ -436,6 +436,9 @@ def test_docker_mcp_args_pass_osmcp_sandbox(monkeypatch, tmp_path):
     args = _docker_mcp_args()
     assert "OSMCP_SANDBOX=posix" in args
     assert args.index("OSMCP_SANDBOX=posix") < args.index("openstudio-mcp")
+    # An empty value is the server's "off" alias, not "unset" (review of #297)
+    monkeypatch.setenv("OSMCP_SANDBOX", "")
+    assert "OSMCP_SANDBOX=" in _docker_mcp_args()
 
 
 def test_run_claude_isolates_from_user_mcp_and_settings(monkeypatch, tmp_path):

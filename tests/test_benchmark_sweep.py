@@ -63,3 +63,8 @@ def test_http_leg_server_receives_osmcp_sandbox(monkeypatch, tmp_path):
     run_args = calls[-1]
     assert run_args[run_args.index("img") - 2:run_args.index("img")] == [
         "-e", "OSMCP_SANDBOX=posix"], f"docker run args: {run_args}"
+    # An empty value is the server's "off" alias, not "unset"
+    monkeypatch.setenv("OSMCP_SANDBOX", "")
+    benchmark_sweep.start_http_server(image="img", leg_dir=tmp_path,
+                                      measures_dir=tmp_path, port=1, name="n")
+    assert "OSMCP_SANDBOX=" in calls[-1], f"docker run args: {calls[-1]}"

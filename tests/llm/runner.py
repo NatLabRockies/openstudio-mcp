@@ -780,7 +780,8 @@ def _docker_mcp_args() -> list[str]:
     # Landlock (the server's default "auto" sandbox) denies reads on Docker
     # Desktop for Mac bind mounts, so measures there see an empty workflow.osw;
     # macOS sweeps set OSMCP_SANDBOX=posix.
-    if sandbox := os.environ.get("OSMCP_SANDBOX"):
+    # "" is the server's "off" alias, so forward it too
+    if (sandbox := os.environ.get("OSMCP_SANDBOX")) is not None:
         args += ["-e", f"OSMCP_SANDBOX={sandbox}"]
     args += [image, "openstudio-mcp"]
     return args

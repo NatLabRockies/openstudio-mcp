@@ -128,7 +128,7 @@ def start_http_server(*, image: str, leg_dir: Path, measures_dir: Path,
         "-e", "OPENSTUDIO_MCP_MODE=prod",
         "-e", "OSMCP_CODE_MODE=0",
         # Same Landlock workaround as the stdio harness (_docker_mcp_args)
-        *(["-e", f"OSMCP_SANDBOX={sandbox}"] if (sandbox := os.environ.get("OSMCP_SANDBOX")) else []),
+        *(["-e", f"OSMCP_SANDBOX={sandbox}"] if (sandbox := os.environ.get("OSMCP_SANDBOX")) is not None else []),
         image, "openstudio-mcp",
     ], env=env, check=True, capture_output=True)
     _wait_for_http(f"http://127.0.0.1:{port}/mcp", name)
