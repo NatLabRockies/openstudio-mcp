@@ -127,6 +127,8 @@ def start_http_server(*, image: str, leg_dir: Path, measures_dir: Path,
         "-e", "MCP_TOKENS",
         "-e", "OPENSTUDIO_MCP_MODE=prod",
         "-e", "OSMCP_CODE_MODE=0",
+        # Same Landlock workaround as the stdio harness (_docker_mcp_args)
+        *(["-e", f"OSMCP_SANDBOX={sandbox}"] if (sandbox := os.environ.get("OSMCP_SANDBOX")) else []),
         image, "openstudio-mcp",
     ], env=env, check=True, capture_output=True)
     _wait_for_http(f"http://127.0.0.1:{port}/mcp", name)
@@ -199,7 +201,7 @@ def parse_model_spec(spec: str) -> tuple[str, str]:
     """MODEL[:PROVIDER] -> (model, provider). Splits on the LAST colon: model
     ids such as openrouter/nvidia/nemotron-3.5-super-vl:free contain colons."""
     model, sep, provider = spec.rpartition(":")
-    return (model, provider) if sep else (spec, "claude")
+    return (model, provider or "claude") if sep else (spec, "claude")
 
 
 def leg_env(base: dict, *, model: str, provider: str, arm: str, image: str,
