@@ -778,6 +778,11 @@ def _docker_mcp_args() -> list[str]:
     # the composite arm "nodiscovery-noskills" gets the server flag too.
     if "noskills" in os.environ.get("LLM_TESTS_ARM", ""):
         args += ["-e", "OSMCP_DISABLE_KNOWLEDGE_SKILLS=1"]
+    # Landlock (the server's default "auto" sandbox) denies reads on Docker
+    # Desktop for Mac bind mounts, so measures there see an empty workflow.osw;
+    # macOS sweeps set OSMCP_SANDBOX=posix.
+    if sandbox := os.environ.get("OSMCP_SANDBOX"):
+        args += ["-e", f"OSMCP_SANDBOX={sandbox}"]
     args += [image, "openstudio-mcp"]
     return args
 

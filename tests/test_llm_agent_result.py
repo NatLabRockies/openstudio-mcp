@@ -525,3 +525,16 @@ def test_parse_opencode_jsonl_counts_provider_retries():
     assert r.provider_retries == 2
     assert r.stats["provider_retries"] == 2
     assert parse_opencode_jsonl(_ndjson(_oc_step(10, 1, 0, 0.0))).provider_retries == 0
+
+
+def test_docker_mcp_args_pass_osmcp_sandbox(monkeypatch, tmp_path):
+    # Validates: OSMCP_SANDBOX reaches the server container only when set, so
+    # macOS sweeps can run measures (Landlock blocks bind-mount reads there)
+    from llm.runner import _docker_mcp_args
+    monkeypatch.setenv("LLM_TESTS_MEASURES_DIR", str(tmp_path / "measures"))
+    monkeypatch.delenv("OSMCP_SANDBOX", raising=False)
+    assert not any(a.startswith("OSMCP_SANDBOX=") for a in _docker_mcp_args())
+    monkeypatch.setenv("OSMCP_SANDBOX", "posix")
+    args = _docker_mcp_args()
+    assert "OSMCP_SANDBOX=posix" in args
+    assert args.index("OSMCP_SANDBOX=posix") < args.index("openstudio-mcp")
