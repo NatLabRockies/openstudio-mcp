@@ -790,7 +790,7 @@ def test_progressive(case, request):
         # strict, but record whether a LATER call of an accepted tool
         # succeeded (agent recovered and likely completed the task) so the
         # paper can report how many tool_error failures were recoveries.
-        if any(r.get("ok") is True for t in matched for r in result.results_for(t)):
+        if any(ok is True for t in matched for ok in result.oks_for(t)):
             request.node.user_properties.append(("recovered", True))
             _record_outcome_facts(case, result, request)
         fail_with_mode(

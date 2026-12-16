@@ -25,6 +25,18 @@ import time
 from fastmcp.server.middleware import Middleware
 
 _ENABLED = os.environ.get("MCP_AUDIT", "on").lower() not in ("0", "off", "false", "no")
+# Characters of the args preview kept per tool_call line; 0 keeps them whole
+# (the LLM test harness grades Code Mode's inner calls from their arguments).
+def _args_max(raw: str | None) -> int:
+    """Only an explicit 0 disables truncation; blank or invalid keeps the default."""
+    try:
+        n = int((raw or "").strip())
+    except ValueError:
+        return 300
+    return n if n >= 0 else 300
+
+
+_ARGS_MAX = _args_max(os.environ.get("MCP_AUDIT_ARGS_MAX"))
 _logger = logging.getLogger("openstudio-mcp.audit")
 _configured = False
 
@@ -61,8 +73,9 @@ def audit(event: str, **fields) -> None:
         _logger.info(json.dumps(rec, default=str))
 
 
-def _truncate(s: str, n: int = 300) -> str:
-    return s if len(s) <= n else s[:n] + "..."
+def _truncate(s: str, n: int | None = None) -> str:
+    n = _ARGS_MAX if n is None else n
+    return s if n <= 0 or len(s) <= n else s[:n] + "..."
 
 
 def _result_ok(result) -> bool | None:

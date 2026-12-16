@@ -88,6 +88,9 @@ class AgentResult:
         # Sandbox working directory the agent CLI ran in (set by the
         # backend). None for results built outside a backend (unit fixtures).
         self.agent_cwd: str | None = None
+        # Tool calls made inside Code Mode `execute`, read from the server's
+        # audit log: [{"tool", "input", "ok"}]. None when no audit was read.
+        self.inner_calls: list[dict] | None = None
 
     @property
     def tool_calls(self) -> list[dict]:
@@ -105,12 +108,18 @@ class AgentResult:
 
     @property
     def mcp_tool_calls(self) -> list[dict]:
-        """Only MCP tool calls (excluding ToolSearch, Bash, etc.)."""
-        return [c for c in self.tool_calls if c["tool"] not in BUILTIN_TOOLS]
+        """MCP tool calls (excluding ToolSearch, Bash, etc.), then the calls made
+        inside Code Mode `execute` when the server audit was read."""
+        direct = [c for c in self.tool_calls if c["tool"] not in BUILTIN_TOOLS]
+        return direct + [{"tool": "mcp__openstudio__" + c["tool"], "input": c["input"]}
+                         for c in self.inner_calls or []]
 
     @property
     def code_mode_tool_calls(self) -> list[str]:
-        """Extract tool names from CodeMode execute calls."""
+        """Tool names called inside CodeMode execute: from the server audit when
+        read, else parsed from the code (misses names built at run time)."""
+        if self.inner_calls is not None:
+            return [c["tool"] for c in self.inner_calls]
         names = []
         for c in self.mcp_tool_calls:
             stripped = c["tool"].removeprefix("mcp__openstudio__")
@@ -135,7 +144,8 @@ class AgentResult:
             for c in self.mcp_tool_calls
             if c["tool"].removeprefix(prefix) not in code_mode_meta
         ]
-        return direct + self.code_mode_tool_calls
+        # Audited inner calls are already in mcp_tool_calls
+        return direct + ([] if self.inner_calls is not None else self.code_mode_tool_calls)
 
     @property
     def all_tool_names(self) -> list[str]:
@@ -192,6 +202,15 @@ class AgentResult:
                         out.append(res)
         return out
 
+    def oks_for(self, name: str) -> list[bool | None]:
+        """ok flag of every call to `name`, direct calls then Code Mode inner calls.
+
+        Inner calls carry only the audited ok flag, so they appear here and
+        not in results_for (content graders would read placeholder results).
+        """
+        oks = [r.get("ok") for r in self.results_for(name)]
+        return oks + [c["ok"] for c in self.inner_calls or [] if c["tool"] == name]
+
     def tool_ok(self, name: str) -> bool | None:
         """ok flag of the FIRST call to `name` (prefix-stripped match).
 
@@ -199,10 +218,8 @@ class AgentResult:
         boolean ok flag — asserts should use `is not False` so undeterminable
         results don't fail.
         """
-        results = self.results_for(name)
-        if not results:
-            return None
-        ok = results[0].get("ok")
+        oks = self.oks_for(name)
+        ok = oks[0] if oks else None
         return ok if isinstance(ok, bool) else None
 
     @property
@@ -494,8 +511,9 @@ def _run_claude(
     # MCP layer is the only route. ToolSearch stays (discovery, not host).
     if "nohost" in os.environ.get("LLM_TESTS_ARM", ""):
         cmd += ["--disallowedTools", ",".join(sorted(HOST_TOOLS))]
+    audit_file = _code_mode_audit_file() if use_mcp else None
     if use_mcp:
-        cmd += ["--mcp-config", str(_write_mcp_config())]
+        cmd += ["--mcp-config", str(_write_mcp_config(audit_file))]
     if max_turns:
         cmd.extend(["--max-turns", str(max_turns)])
 
@@ -523,6 +541,8 @@ def _run_claude(
         parsed.result["is_error"] = True
         parsed.result["result"] = f"Timed out after {timeout}s"
         parsed.agent_cwd = agent_cwd
+        if audit_file is not None:
+            parsed.inner_calls = read_inner_calls(audit_file)
         _last_result = parsed
         return parsed
 
@@ -535,6 +555,8 @@ def _run_claude(
 
     _last_result = _parse_stream_json(result.stdout)
     _last_result.agent_cwd = agent_cwd
+    if audit_file is not None:
+        _last_result.inner_calls = read_inner_calls(audit_file)
     return _last_result
 
 
@@ -738,12 +760,13 @@ def _parse_stream_json(raw: str | None) -> AgentResult:
     return AgentResult(messages=messages, result=result_obj, raw_ndjson=raw)
 
 
-def _docker_mcp_args() -> list[str]:
+def _docker_mcp_args(audit_file: Path | None = None) -> list[str]:
     """Docker args for the openstudio MCP server — shared by every backend.
 
     /measures is a persistent volume: every agent call spawns a fresh --rm
     container, so without it custom measures and seeded fixtures (my_measure,
-    EMS plugins) would vanish between tests.
+    EMS plugins) would vanish between tests. `audit_file` (a host path) gets
+    the server's audit log, mounted outside /runs so the agent cannot read it.
     """
     _default_runs = str(Path(tempfile.gettempdir()) / "llm-test-runs")
     runs_dir = os.environ.get("LLM_TESTS_RUNS_DIR", _default_runs)
@@ -772,16 +795,20 @@ def _docker_mcp_args() -> list[str]:
     # the composite arm "nodiscovery-noskills" gets the server flag too.
     if "noskills" in os.environ.get("LLM_TESTS_ARM", ""):
         args += ["-e", "OSMCP_DISABLE_KNOWLEDGE_SKILLS=1"]
+    if audit_file is not None:
+        args += ["-v", f"{audit_file.parent}:/audit",
+                 "-e", f"MCP_AUDIT_FILE=/audit/{audit_file.name}",
+                 "-e", "MCP_AUDIT_ARGS_MAX=0"]
     args += [image, "openstudio-mcp"]
     return args
 
 
-def _write_mcp_config() -> Path:
+def _write_mcp_config(audit_file: Path | None = None) -> Path:
     """Write temporary MCP config for the selected transport (claude backend)."""
     if transport.is_http():
         server = transport.http_server_config()
     else:
-        server = {"command": "docker", "args": _docker_mcp_args()}
+        server = {"command": "docker", "args": _docker_mcp_args(audit_file)}
     config = {"mcpServers": {"openstudio": server}}
     tmpdir = Path(tempfile.mkdtemp(prefix="llm-test-"))
     path = tmpdir / "mcp.json"
@@ -791,3 +818,46 @@ def _write_mcp_config() -> Path:
 
 # Provider name -> backend callable (same signature as run_agent)
 _BACKENDS = {"claude": _run_claude, "codex": _run_codex}
+
+
+_CODE_MODE_META = frozenset({"search", "get_schema", "execute"})
+
+
+def _code_mode_audit_file() -> Path | None:
+    """Fresh host path for one call's server audit, when Code Mode is on (stdio)."""
+    if os.environ.get("LLM_TESTS_CODE_MODE", "0") != "1" or transport.is_http():
+        return None
+    d = Path(tempfile.mkdtemp(prefix="llm-audit-"))
+    return d / "audit.jsonl"
+
+
+def read_inner_calls(audit_file: Path) -> list[dict] | None:
+    """Tool calls made inside Code Mode `execute`, from the server audit log.
+
+    With Code Mode on, the client can only call search/get_schema/execute, so
+    every other audited tool_call ran inside execute. A missing file (server
+    never started, or could not open it) returns None, so graders fall back to
+    the regex over execute code instead of seeing "no calls".
+    """
+    calls = []
+    try:
+        lines = audit_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None  # never written: unknown, not "no calls" (regex fallback applies)
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if e.get("event") != "tool_call" or e.get("tool") in _CODE_MODE_META:
+            continue
+        try:
+            args = json.loads(e.get("args") or "{}")
+        except json.JSONDecodeError:  # truncated preview (server ran without MCP_AUDIT_ARGS_MAX=0)
+            args = {}
+        # ts is written at completion; ts - ms is when the call started
+        start = (e.get("ts") or 0) - (e.get("ms") or 0) / 1000
+        calls.append((start, {"tool": e.get("tool"), "input": args if isinstance(args, dict) else {},
+                              "ok": e.get("ok")}))
+    calls.sort(key=lambda c: c[0])  # stable: equal starts keep file order
+    return [c for _, c in calls]
