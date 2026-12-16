@@ -424,3 +424,60 @@ def test_nodiscovery_arm_plumbing(monkeypatch):
 
     monkeypatch.setenv("CLAUDECODE", "1")
     assert "CLAUDECODE" not in _claude_env()
+
+
+def _transcript(*calls):
+    """(name, input, result-dict) triples -> parsed AgentResult."""
+    objs = []
+    for i, (name, tool_input, res) in enumerate(calls):
+        objs.append(_assistant(f"c{i}", f"mcp__openstudio__{name}", tool_input))
+        objs.append(_tool_result(f"c{i}", [{"type": "text", "text": json.dumps(res)}]))
+    objs.append({"type": "result", "result": "done"})
+    return _parse_stream_json(_ndjson(*objs))
+
+
+def test_calls_with_results_pairs_each_call_with_its_result():
+    r = _transcript(("load_osm_model", {"osm_path": "/a"}, {"ok": True}),
+                    ("save_osm_model", {}, {"ok": False}))
+    assert r.calls_with_results() == [
+        ("load_osm_model", {"osm_path": "/a"}, {"ok": True}),
+        ("save_osm_model", {}, {"ok": False}),
+    ]
+
+
+def test_retrofit_run_requires_edit_then_save_then_sim_of_saved_file():
+    # Review of #304: the graded run must contain the lighting cut, i.e. an
+    # edit that set the lights to 8.611 W/m2, a successful save after it, and
+    # run_simulation on the path that save returned, before that run
+    from llm.test_01_setup import retrofit_run
+    lights = "Baseline Model Lights Definition"
+    lpd = "setWattsperSpaceFloorArea"
+    edit_ok = ("set_object_property", {}, {"ok": True, "name": lights, "setter_method": lpd,
+                                           "new_value": 8.611})
+    edit_watts = ("set_object_property", {}, {"ok": True, "name": lights,
+                                              "setter_method": "setLightingLevel", "new_value": 8.611})
+    edit_bad = ("set_object_property", {}, {"ok": False})
+    edit_same = ("set_object_property", {}, {"ok": True, "name": lights, "setter_method": lpd,
+                                             "new_value": 10.764})
+    edit_other = ("set_object_property", {}, {"ok": True, "name": "Other Lights",
+                                              "setter_method": lpd, "new_value": 8.611})
+    save = ("save_osm_model", {"save_name": "r"}, {"ok": True, "osm_path": "/runs/models/r.osm"})
+    sim = ("run_simulation", {"osm_path": "/runs/models/r.osm"}, {"ok": True, "run_id": "x"})
+    sim_base = ("run_simulation", {"osm_path": "/runs/b.osm"}, {"ok": True, "run_id": "y"})
+    save_b = ("save_osm_model", {"osm_path": "/runs/b.osm"}, {"ok": True, "osm_path": "/runs/b.osm"})
+    good = [edit_bad, edit_ok, save, sim]  # retried edit is fine
+    assert retrofit_run(_transcript(*good).calls_with_results()) == ("x", None)
+    # the graded run is the one that used the saved file, not the last one started
+    assert retrofit_run(_transcript(edit_ok, save, sim, sim_base).calls_with_results()) == ("x", None)
+    for bad in ([edit_bad, save, edit_ok, sim],      # retry after the save is unsaved
+                [edit_ok, sim, save],                # simulated before saving
+                [save, edit_ok, sim],                # saved before the edit
+                [edit_ok, save, sim_base],           # simulated some other file
+                [edit_bad, save, sim],               # edit never landed
+                [edit_same, save, sim],              # setter left the old value
+                [edit_other, save, sim],             # edited the wrong object
+                [edit_ok, save, sim_base, save_b],   # b.osm saved only after its run
+                [edit_ok, edit_same, save, sim],     # cut reverted before the save
+                [edit_watts, save, sim]):            # total watts, not density
+        run_id, problem = retrofit_run(_transcript(*bad).calls_with_results())
+        assert run_id is None and problem, bad

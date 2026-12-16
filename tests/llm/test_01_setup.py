@@ -225,9 +225,48 @@ def test_run_baseline_simulation():
     assert not result.is_error, f"Simulation failed: {result.final_text}"
 
 
+RETROFIT_LIGHTS = "Baseline Model Lights Definition"
+RETROFIT_LPD_W_M2 = 8.611  # 0.8 W/ft2, 20% below the baseline's 1.0
+
+
+def retrofit_run(calls) -> tuple[str | None, str | None]:
+    """(run_id of the retrofit simulation, None), or (None, why there is none).
+
+    run_simulation simulates the file on disk, so the run must use a path
+    returned by a successful save after the last edit to the lights, that edit
+    must leave them at RETROFIT_LPD_W_M2, and the save must come before the run.
+    """
+    def ok(res):
+        return (res or {}).get("ok") is True
+
+    # Only the last edit to the lights counts: a later one may revert the cut
+    edits = [(i, r) for i, (n, _, r) in enumerate(calls)
+             if n == "set_object_property" and ok(r) and r.get("name") == RETROFIT_LIGHTS]
+    last = edits[-1][1] if edits else {}
+    value = last.get("new_value")
+    # new_value is the readback of whichever setter ran, so it must be the density one
+    if (last.get("setter_method") != "setWattsperSpaceFloorArea"
+            or not isinstance(value, (int, float)) or abs(value - RETROFIT_LPD_W_M2) >= 0.01):
+        return None, (f"the last set_object_property on {RETROFIT_LIGHTS} did not "
+                      f"set its density to {RETROFIT_LPD_W_M2} W/m2")
+    edits = [i for i, _ in edits]
+    saves = [(i, r.get("osm_path")) for i, (n, _, r) in enumerate(calls)
+             if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
+    if not saves:
+        return None, "no successful save_osm_model after the last successful edit"
+    runs = [r.get("run_id") for i, (n, inp, r) in enumerate(calls)
+            if n == "run_simulation" and ok(r) and r.get("run_id")
+            and inp.get("osm_path") in {p for s, p in saves if s < i}]
+    if not runs:
+        return None, f"run_simulation never ran the saved retrofit model {sorted({p for _, p in saves})}"
+    return runs[-1], None
+
+
 def test_run_retrofit_simulation():
-    """Run a modified simulation (thermostat +2F cooling) for compare_runs tests."""
-    # Validates: Claude chains load → weather → adjust_thermostat → run_simulation for retrofit workflow
+    """Run a modified simulation (lighting 1.0 → 0.8 W/ft²) for compare_runs tests."""
+    # Regression: #301 — the retrofit was a cooling setpoint offset on BASELINE_MODEL,
+    # which has no HVAC, so baseline and retrofit EUI were identical and every
+    # compare_runs case compared two equal runs. Lighting is a real end use there.
     boston_epw = (
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
@@ -236,9 +275,13 @@ def test_run_retrofit_simulation():
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
         f"weather_file {boston_epw}. "
-        "Then adjust thermostat setpoints using adjust_thermostat_setpoints "
-        "with cooling_offset 2. "
-        "Then run a simulation using run_simulation. "
+        "Then cut the lighting power density by 20% using set_object_property "
+        "with object_type LightsDefinition, object_name "
+        "'Baseline Model Lights Definition', property_name "
+        "setWattsperSpaceFloorArea and value 8.611 (W/m2, i.e. 0.8 W/ft2). "
+        "Then save the model using save_osm_model with save_name "
+        "'llm-test-retrofit' (do not overwrite the baseline). "
+        "Then run a simulation of the saved model using run_simulation. "
         "Wait for it to complete by checking get_run_status. "
         "Report the run_id when done.",
         timeout=420,
@@ -250,8 +293,24 @@ def test_run_retrofit_simulation():
         f"run_simulation not called. Tools: {tool_names}"
     )
 
+    assert "set_object_property" in tool_names, (
+        f"Lighting retrofit not applied. Tools: {tool_names}"
+    )
+    sim_paths = [c["input"].get("osm_path") for c in result.mcp_tool_calls
+                 if c["tool"].endswith("run_simulation")]
+    # Results inside Code Mode `execute` are not visible; check order when they are
+    retrofit_id = None
+    if not any(c["tool"].endswith("__execute") for c in result.mcp_tool_calls):
+        retrofit_id, problem = retrofit_run(result.calls_with_results())
+        assert problem is None, f"{problem}. Tools: {tool_names}"
+    assert BASELINE_MODEL not in sim_paths, (
+        f"Simulated the unmodified baseline file: {sim_paths}"
+    )
+
     # Same success gate as the baseline sim — compare_runs consumes this
-    statuses = result.results_for("get_run_status")
+    # Grade the run that used the saved retrofit file, when it is known
+    statuses = [r for r in result.results_for("get_run_status")
+                if retrofit_id is None or r.get("run", {}).get("run_id") == retrofit_id]
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
     assert final_state == "success", (
@@ -259,9 +318,9 @@ def test_run_retrofit_simulation():
     )
 
     # Extract run_id from tool call inputs
-    run_id = None
+    run_id = retrofit_id
     for call in result.mcp_tool_calls:
-        if call["tool"].endswith("get_run_status"):
+        if not run_id and call["tool"].endswith("get_run_status"):
             run_id = call["input"].get("run_id", "")
             break
 
