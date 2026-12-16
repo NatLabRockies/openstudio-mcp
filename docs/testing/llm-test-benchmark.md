@@ -317,6 +317,7 @@ Only cases where expected tool wasn't called.
 6. **Multi-step workflows are fragile** — floorspacejs_to_typical consistently stalls. Single-tool discovery is robust.
 7. **Retries help** — default retries=2 catches transient failures. retries=1 is useful for first-attempt signal.
 8. **Generic access pattern works** — inspect_component/modify_component pass at all levels, validating Phase C's dynamic property access
+9. **Claude Code tool search lets agents call a tool before loading its schema** (2026-12). With tool search on (Claude Code's default) and Code Mode off, Sonnet called a deferred tool with empty arguments `{}` in 36 of 157 tests. The server rejected most of these as "Missing required argument", and the agent then retried correctly. Tools with only optional arguments accept the empty call and run with defaults: `adjust_thermostat_setpoints` applied a zero offset. First-call-strict grading counts these as failures. This is client behavior, not a server bug. See [llm-benchmarking-codemode-2026-12.md](llm-benchmarking-codemode-2026-12.md#tool-search-on).
 
 ## Running
 
