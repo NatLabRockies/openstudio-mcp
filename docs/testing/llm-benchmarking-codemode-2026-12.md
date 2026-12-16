@@ -12,8 +12,8 @@ tool search off, Code Mode passes 93.0% against 94.7% without it, and cuts
 cache-read tokens by about 55%. It fails a different set of cases, and the same
 ones each time. How much of the remaining gap is real is unclear: the grader is
 not symmetric between the arms (see [Grading asymmetry](#grading-asymmetry),
-#303). With tool search on (Claude Code's default), one run each gives 94.9% with
-Code Mode and 92.4% without. Without Code Mode, the agent often calls deferred
+#303). With tool search on (Claude Code's default), three runs each give 94.5%
+with Code Mode and 93.2% without. Without Code Mode, the agent often calls deferred
 tools with empty arguments before loading their schemas
 ([Tool search on](#tool-search-on)). The April cause is not isolated. Model,
 Claude Code, FastMCP and the `fastmcp[code-mode]` extra have all changed since then.
@@ -62,75 +62,56 @@ three runs. For Code Mode on they cover the two clean repeats only.
 \* The first Code Mode run lost 18 cases to the setup grading bug (fix 4
 above). The number shown is that run plus a rerun of setup and those 18 cases.
 
-## Which cases fail
-
-The two arms fail different cases. Most failures repeat in every run, so this is
-not run-to-run noise.
-
-| Case | Off (of 3) | On (of 3) | Failure |
-|---|---|---|---|
-| air_loop_details L1, L2 | 3, 3 | 0, 0 | off: called `list_air_loops`, not `get_air_loop_details` |
-| run_simulation L1, L2 | 3, 3 | 0, 0 | off: first `run_simulation` call returned `ok:false` (no weather file), then recovered |
-| run_qaqc L2 | 3 | 0 | off: first `validate_model` call returned `ok:false` |
-| bcl_search L1 | 3 | 0 | off: first `find_measure` call returned `ok:false` |
-| test_measure L1, create_building L1, plant_loop_details L2 | 1 each | 0 | |
-| materials L1, L2 | 0, 0 | 3, 3 | on: used generic `list_model_objects` instead of `list_materials` |
-| thermal_zones L1, L2 | 0, 0 | 3, 3 | on: used `list_model_objects` instead of `list_thermal_zones` |
-| import_floorplan L1 | 0 | 3 | on: wrong tool |
-| measure_replace_terminals L1, L2, L3 | 0, 1, 0 | 2, 3, 3 | on: grading artifact, see below |
-| compare_runs L1, L2 | 0, 0 | 2, 2 | on: called the `extract_*` tools in a loop instead of `compare_runs` |
-| sim_errors L1, space_type_info L1, subsurfaces L1 | 0 | 1 each | on: wrong tool |
-| infiltration L1 | 3 | 3 | both: never called `create_infiltration` |
-
 ## Tool search on
 
-Two extra runs with Claude Code's default tool search on (sweep arm `full`,
-2026-12-16), with the same image, harness and suite. One run each, so read
-differences of a few tests as noise.
+Three runs of each arm with Claude Code's default tool search on (sweep arm
+`full`, 2026-12-16), with the same image, harness and suite. Token, cost and
+time rows are per-run means.
 
 | | Tool search on, Code Mode off | Tool search on, Code Mode on |
 |---|---|---|
-| Passed | 145/157 (92.4%) | 149/157 (94.9%) |
-| ToolSearch calls | 63 | 157, exactly 1 per test (April: 5.8 per test) |
-| Rows with a rejected empty-argument call | 36 | 0 |
-| Cache-read tokens | 15.1M | 16.8M |
-| Output tokens | 139k | 145k |
-| Turns | 952 | 853 |
-| Cost (list price) | $11.38 | $11.55 |
-| Wall time | 32.1 min | 34.7 min |
+| Passed | 439/471 (93.2%); per run 145, 147, 147 | 445/471 (94.5%); per run 149, 146, 150 |
+| ToolSearch calls per run | 57 | 158, about 1 per test (April: 5.8 per test) |
+| Tests with a rejected empty-argument call, per run | 36, 42, 34 | 0, 1, 0 |
+| Cache-read tokens | 15.2M | 17.2M |
+| Output tokens | 140k | 150k |
+| Turns | 950 | 866 |
+| Cost (list price) | $11.38 | $11.14 |
+| Wall time | 32.0 min | 35.5 min |
 
-**All four configurations:**
+**All four configurations (3 runs each):**
 
 | | Tool search off | Tool search on |
 |---|---|---|
-| Code Mode off | 94.7% (3 runs) | 92.4% (1 run) |
-| Code Mode on | 93.0% (3 runs) | 94.9% (1 run) |
+| Code Mode off | 94.7% | 93.2% |
+| Code Mode on | 93.0% | 94.5% |
 
 **With tool search on and Code Mode off, the agent often calls a deferred tool
-before loading its schema.** It sends empty arguments (`{}`). In 36 of 157
-tests, at least one such call was rejected with "Missing required argument";
-the agent then usually retried with arguments and finished the task. That
-pattern never appears in the other three configurations. It explains 10 of the
-12 failures, because the grader is strict about the first call: the first call
-returned `ok:false` (add_hvac L2, run_qaqc L2, thermostat L2, ems_edit L2), its
-pinned arguments were missing (set_wwr L2, create_loads L2, both
-replace_terminals L1 cases), or the measure run failed (measure_replace_terminals
-L2). thermostat L3 is worse. `adjust_thermostat_setpoints` has only optional
-arguments, so the empty call was accepted and applied a zero offset before the
-agent called it again with `cooling_offset_f: 2`. The other two failures,
-run_simulation L1 and L2, are the same missing-weather first call as with tool
-search off.
+before loading its schema.** It sends empty arguments (`{}`). In 34 to 42 of 157
+tests per run, at least one such call was rejected with "Missing required
+argument"; the agent then usually retried with arguments and finished the task.
+The pattern does not appear with tool search off, and appears once in three
+runs with Code Mode on. It is behind 27 of the 32 failures over the three
+runs, because the grader is strict about the first call: the first call
+returned `ok:false` (often an empty `load_osm_model`), or its pinned arguments
+were missing (set_wwr L2, create_loads L2, the replace_terminals L1 cases in
+every run). Tools with only optional arguments accept the empty call:
+`adjust_thermostat_setpoints` applied a zero offset before the agent called it
+again with `cooling_offset_f: 2` (thermostat L2 or L3, every run). The other
+five failures are run_simulation L1 and L2 (the same missing-weather first call
+as with tool search off), measure_replace_terminals L2 (a guessed argument name,
+then a measure error) and python_ems_control L3.
 
-With Code Mode on, each test made one ToolSearch call, which loaded the three
-Code Mode tools. After that the agent worked through them, with none of April's
-repeated searching. Its failures are measure_replace_terminals L1 to L3 (the
-grading artifact below), import_floorplan L1, air_loop_details L2,
-plant_loop_details L1, infiltration L1 and shift_schedule L3. All except
-measure_replace_terminals are wrong-tool failures.
+With Code Mode on, each test made about one ToolSearch call, which loaded the
+three Code Mode tools; the agent then worked through them, with none of April's
+repeated searching. Its failures are measure_replace_terminals L1 to L3 in every
+run (the grading artifact below, 9 of 26), import_floorplan L1 in every run,
+air_loop_details L2, plant_loop_details L1 and thermal_zones L1 in two runs, and
+single wrong-tool failures elsewhere.
 
 ## Which cases fail
 
-The two arms fail different cases. Most failures repeat in every run, so this is
+With tool search off, the two arms fail different cases. Most failures repeat in every run, so this is
 not run-to-run noise.
 
 | Case | Off (of 3) | On (of 3) | Failure |
@@ -147,39 +128,13 @@ not run-to-run noise.
 | compare_runs L1, L2 | 0, 0 | 2, 2 | on: called the `extract_*` tools in a loop instead of `compare_runs` |
 | sim_errors L1, space_type_info L1, subsurfaces L1 | 0 | 1 each | on: wrong tool |
 | infiltration L1 | 3 | 3 | both: never called `create_infiltration` |
-
-## Tool search on
-
-One extra run with Claude Code's default tool search on and Code Mode on, with
-the same image, harness and suite (sweep arm `full`, 2026-12-16):
-
-| | Tool search on, Code Mode on (1 run) |
-|---|---|
-| Passed | 149/157 (94.9%) |
-| ToolSearch calls | 157, exactly 1 per test (April: 5.8 per test) |
-| `execute` calls | 332 |
-| Cache-read tokens | 16.8M |
-| Output tokens | 145k |
-| Turns | 853 |
-| Cost (list price) | $11.55 |
-| Wall time | 34.7 min |
-
-Each test made one ToolSearch call, which loaded the three Code Mode tools. After
-that the agent worked through them, with none of the repeated searching seen in
-April. The failures are measure_replace_terminals L1 to L3 (the grading artifact
-below), import_floorplan L1, air_loop_details L2, plant_loop_details L1,
-infiltration L1 and shift_schedule L3. All except measure_replace_terminals are
-wrong-tool failures.
-
-The matching run without Code Mode (tool search on, Code Mode off) was not part
-of this re-test.
 
 ### Grading asymmetry
 
 `test_06_progressive.py` reads tool calls and results from the client's
 top-level `tool_use` blocks. Calls made inside `execute` are named from the
 code (`code_mode_tool_calls`), but their arguments and results are not visible.
-Three checks therefore behave differently with Code Mode on (#303):
+Three checks therefore behave differently with Code Mode on (#303, fix in #305):
 
 - **First call returned `ok:false`** (`tool_ok`) can never fail, because no
   result is visible. With Code Mode off, this check caused 14 of the 25
@@ -201,4 +156,5 @@ invisible to the grader, so a correct call made that way would be scored as a wr
 ### Retrofit fixture
 
 In both arms the baseline and retrofit simulations used by `compare_runs` give
-the same EUI: the retrofit changes thermostat setpoints on a model with no HVAC (#301).
+the same EUI: the retrofit changes thermostat setpoints on a model with no HVAC (#301,
+fix in #304).
