@@ -242,7 +242,9 @@ def test_run_retrofit_simulation():
         "with object_type LightsDefinition, object_name "
         "'Baseline Model Lights Definition', property_name "
         "setWattsperSpaceFloorArea and value 8.611 (W/m2, i.e. 0.8 W/ft2). "
-        "Then run a simulation using run_simulation. "
+        "Then save the model using save_osm_model with save_name "
+        "'llm-test-retrofit' (do not overwrite the baseline). "
+        "Then run a simulation of the saved model using run_simulation. "
         "Wait for it to complete by checking get_run_status. "
         "Report the run_id when done.",
         timeout=420,
@@ -259,6 +261,15 @@ def test_run_retrofit_simulation():
     )
     assert "set_object_property" in tool_names, (
         f"Lighting retrofit not applied. Tools: {tool_names}"
+    )
+    # run_simulation simulates the file on disk, so an unsaved edit is lost
+    sim_paths = [c["input"].get("osm_path") for c in result.mcp_tool_calls
+                 if c["tool"].endswith("run_simulation")]
+    assert "save_osm_model" in tool_names and sim_paths, (
+        f"Retrofit not saved before simulating. Tools: {tool_names}"
+    )
+    assert BASELINE_MODEL not in sim_paths, (
+        f"Simulated the unmodified baseline file: {sim_paths}"
     )
 
     # Same success gate as the baseline sim — compare_runs consumes this
