@@ -7,13 +7,14 @@ Claude Code's own tool search on as well, so the agent had two discovery layers
 stacked. This re-test turns client tool search off and compares Code Mode off
 and on in the same client.
 
-**Answer: the collapse does not reproduce.** With tool search off, Code Mode
-passes 93.0% against 94.7% without it, and cuts cache-read tokens by about 55%.
-It fails a different set of cases, and the same ones each time. How much of the
-remaining gap is real is unclear: the grader is not symmetric between the arms
-(see [Grading asymmetry](#grading-asymmetry)). This re-test did not isolate the
-cause of the April collapse. Candidates are Code Mode stacked on client tool
-search, or the missing `fastmcp[code-mode]` extra below.
+**Answer: the collapse does not reproduce, with tool search off or on.** With
+tool search off, Code Mode passes 93.0% against 94.7% without it, and cuts
+cache-read tokens by about 55%. It fails a different set of cases, and the same
+ones each time. How much of the remaining gap is real is unclear: the grader is
+not symmetric between the arms (see [Grading asymmetry](#grading-asymmetry),
+#303). With tool search on, one run of Code Mode passes 94.9%
+([Tool search on](#tool-search-on)). The April cause is not isolated. Model,
+Claude Code, FastMCP and the `fastmcp[code-mode]` extra have all changed since then.
 
 ## Setup
 
@@ -79,12 +80,38 @@ not run-to-run noise.
 | sim_errors L1, space_type_info L1, subsurfaces L1 | 0 | 1 each | on: wrong tool |
 | infiltration L1 | 3 | 3 | both: never called `create_infiltration` |
 
+## Tool search on
+
+One extra run with Claude Code's default tool search on and Code Mode on, with
+the same image, harness and suite (sweep arm `full`, 2026-12-16):
+
+| | Tool search on, Code Mode on (1 run) |
+|---|---|
+| Passed | 149/157 (94.9%) |
+| ToolSearch calls | 157, exactly 1 per test (April: 5.8 per test) |
+| `execute` calls | 332 |
+| Cache-read tokens | 16.8M |
+| Output tokens | 145k |
+| Turns | 853 |
+| Cost (list price) | $11.55 |
+| Wall time | 34.7 min |
+
+Each test made one ToolSearch call, which loaded the three Code Mode tools. After
+that the agent worked through them, with none of the repeated searching seen in
+April. The failures are measure_replace_terminals L1 to L3 (the grading artifact
+below), import_floorplan L1, air_loop_details L2, plant_loop_details L1,
+infiltration L1 and shift_schedule L3. All except measure_replace_terminals are
+wrong-tool failures.
+
+The matching run without Code Mode (tool search on, Code Mode off) was not part
+of this re-test.
+
 ### Grading asymmetry
 
 `test_06_progressive.py` reads tool calls and results from the client's
 top-level `tool_use` blocks. Calls made inside `execute` are named from the
 code (`code_mode_tool_calls`), but their arguments and results are not visible.
-Three checks therefore behave differently with Code Mode on:
+Three checks therefore behave differently with Code Mode on (#303):
 
 - **First call returned `ok:false`** (`tool_ok`) can never fail, because no
   result is visible. With Code Mode off, this check caused 14 of the 25
