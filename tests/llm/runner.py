@@ -109,6 +109,12 @@ class AgentResult:
         return [c for c in self.tool_calls if c["tool"] not in BUILTIN_TOOLS]
 
     @property
+    def code_executions(self) -> int:
+        """Code Mode `execute` calls the agent made."""
+        return sum(1 for c in self.mcp_tool_calls
+                   if c["tool"].removeprefix("mcp__openstudio__") == "execute")
+
+    @property
     def code_mode_tool_calls(self) -> list[str]:
         """Extract tool names from CodeMode execute calls."""
         names = []
@@ -327,10 +333,7 @@ class AgentResult:
             "dropped_files": self.dropped_files,
             "is_timeout": self.is_error and "Timed out" in self.final_text,
             "code_mode_active": bool(self.code_mode_tool_calls),
-            "code_executions": sum(
-                1 for c in self.mcp_tool_calls
-                if c["tool"].removeprefix("mcp__openstudio__") == "execute"
-            ),
+            "code_executions": self.code_executions,
         }
 
 

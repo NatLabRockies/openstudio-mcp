@@ -461,25 +461,30 @@ def test_run_claude_isolates_from_user_mcp_and_settings(monkeypatch, tmp_path):
     assert cmd[cmd.index("--setting-sources") + 1] == "project"
 
 
-def test_successful_run_since_grades_the_newest_run(monkeypatch, tmp_path):
+def test_successful_new_run_grades_the_newest_new_run(monkeypatch, tmp_path):
     # Regression: under Code Mode get_run_status results hide inside execute,
-    # so sim setup graded successful runs as "unknown" and skipped 18 cases
+    # so sim setup graded successful runs as "unknown" and skipped 18 cases.
+    # Review of #297: only runs the test created count (no clock comparison,
+    # so Docker VM clock skew can't admit an older run or drop a new one),
+    # and the newest of them is graded, so an earlier success can't stand in
+    # for a later failed or still-running simulation.
     import llm.conftest as llm_conftest
     monkeypatch.setattr(llm_conftest, "_RUNS_DIR", tmp_path)
-    for run_id, status, created in (("run_old", "success", 100.0),
-                                    ("run_failed", "failed", 300.0),
-                                    ("run_new", "success", 250.0)):
-        (tmp_path / run_id).mkdir()
+
+    def run(run_id, status, created):
+        (tmp_path / run_id).mkdir(exist_ok=True)
         (tmp_path / run_id / "run_record.json").write_text(json.dumps(
             {"run_id": run_id, "status": status, "created_at": created}))
-    assert llm_conftest.successful_run_since(50.0) is None  # newest run failed
-    assert llm_conftest.successful_run_since(400.0) is None
-    # Review of #297: the newest run is the one graded; an earlier success
-    # must not stand in for a later failed or still-running simulation
-    (tmp_path / "run_failed").rename(tmp_path / "run_running")
-    (tmp_path / "run_running" / "run_record.json").write_text(json.dumps(
-        {"run_id": "run_running", "status": "running", "created_at": 300.0}))
-    assert llm_conftest.successful_run_since(200.0) is None
-    (tmp_path / "run_running" / "run_record.json").write_text(json.dumps(
-        {"run_id": "run_running", "status": "success", "created_at": 300.0}))
-    assert llm_conftest.successful_run_since(200.0) == "run_running"
+
+    run("run_before", "success", 999.0)  # existed before the test, clock ahead
+    before = llm_conftest.existing_run_ids()
+    assert before == {"run_before"}
+    assert llm_conftest.successful_new_run(before) is None
+    run("run_a", "success", 100.0)
+    assert llm_conftest.successful_new_run(before) == "run_a"
+    run("run_b", "running", 200.0)
+    assert llm_conftest.successful_new_run(before) is None
+    run("run_b", "success", 200.0)
+    assert llm_conftest.successful_new_run(before) == "run_b"
+
+

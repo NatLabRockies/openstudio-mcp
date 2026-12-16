@@ -186,23 +186,31 @@ def summary_metric_euis(result) -> list[float]:
     return euis
 
 
-def successful_run_since(started: float) -> str | None:
-    """run_id of the newest run created after `started`, if it succeeded.
-
-    Code Mode hides get_run_status results inside `execute` output, so setup
-    reads the server's own run_record.json instead. Only the newest run counts:
-    an earlier success must not stand in for a later failed or running one.
-    5 s slack for the Docker VM clock.
-    """
-    newest = None
+def _run_records():
     for rec in _RUNS_DIR.glob("run_*/run_record.json"):
         try:
             data = json.loads(rec.read_text())
         except (OSError, ValueError):
             continue
-        created = data.get("created_at") or 0
-        if created >= started - 5 and (newest is None or created > newest["created_at"]):
-            newest = {**data, "created_at": created}
+        if data.get("run_id"):
+            yield data
+
+
+def existing_run_ids() -> set[str]:
+    """run_ids already on disk; snapshot before a test so its own runs stand out."""
+    return {d["run_id"] for d in _run_records()}
+
+
+def successful_new_run(before: set[str]) -> str | None:
+    """run_id of the newest run not in `before`, if that run succeeded.
+
+    Code Mode hides get_run_status results inside `execute` output, so setup
+    reads the server's own run_record.json instead. Only runs created during
+    the test count (no host/container clock comparison), and only the newest:
+    an earlier success must not stand in for a later failed or running one.
+    """
+    new = [d for d in _run_records() if d["run_id"] not in before]
+    newest = max(new, key=lambda d: d.get("created_at") or 0, default=None)
     return newest["run_id"] if newest and newest.get("status") == "success" else None
 
 

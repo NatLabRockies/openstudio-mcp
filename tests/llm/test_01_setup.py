@@ -18,7 +18,6 @@ should call exactly these tools, not discover alternatives.
 from __future__ import annotations
 
 import re
-import time
 
 import pytest
 
@@ -28,7 +27,8 @@ from .conftest import (
     save_retrofit_run_id,
     save_sim_run_id,
     snapshot_fixture_model,
-    successful_run_since,
+    existing_run_ids,
+    successful_new_run,
 )
 from .grading import host as grading_host
 from .runner import run_claude
@@ -179,7 +179,7 @@ def test_run_baseline_simulation():
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
     )
-    started = time.time()
+    runs_before = existing_run_ids()
     result = run_claude(
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
@@ -203,8 +203,8 @@ def test_run_baseline_simulation():
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
     code_mode_run_id = None
-    if final_state == "unknown" and result.code_mode_tool_calls:
-        code_mode_run_id = successful_run_since(started)
+    if final_state == "unknown" and result.code_executions:
+        code_mode_run_id = successful_new_run(runs_before)
         final_state = "success" if code_mode_run_id else final_state
     assert final_state == "success", (
         f"Baseline simulation did not succeed (last status: {final_state})"
@@ -239,7 +239,7 @@ def test_run_retrofit_simulation():
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
     )
-    started = time.time()
+    runs_before = existing_run_ids()
     result = run_claude(
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
@@ -263,8 +263,8 @@ def test_run_retrofit_simulation():
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
     code_mode_run_id = None
-    if final_state == "unknown" and result.code_mode_tool_calls:
-        code_mode_run_id = successful_run_since(started)
+    if final_state == "unknown" and result.code_executions:
+        code_mode_run_id = successful_new_run(runs_before)
         final_state = "success" if code_mode_run_id else final_state
     assert final_state == "success", (
         f"Retrofit simulation did not succeed (last status: {final_state})"
