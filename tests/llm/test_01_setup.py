@@ -226,8 +226,10 @@ def test_run_baseline_simulation():
 
 
 def test_run_retrofit_simulation():
-    """Run a modified simulation (thermostat +2F cooling) for compare_runs tests."""
-    # Validates: Claude chains load → weather → adjust_thermostat → run_simulation for retrofit workflow
+    """Run a modified simulation (lighting 1.0 → 0.8 W/ft²) for compare_runs tests."""
+    # Regression: #301 — the retrofit was a cooling setpoint offset on BASELINE_MODEL,
+    # which has no HVAC, so baseline and retrofit EUI were identical and every
+    # compare_runs case compared two equal runs. Lighting is a real end use there.
     boston_epw = (
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
@@ -236,8 +238,10 @@ def test_run_retrofit_simulation():
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
         f"weather_file {boston_epw}. "
-        "Then adjust thermostat setpoints using adjust_thermostat_setpoints "
-        "with cooling_offset 2. "
+        "Then cut the lighting power density by 20% using set_object_property "
+        "with object_type LightsDefinition, object_name "
+        "'Baseline Model Lights Definition', property_name "
+        "setWattsperSpaceFloorArea and value 8.611 (W/m2, i.e. 0.8 W/ft2). "
         "Then run a simulation using run_simulation. "
         "Wait for it to complete by checking get_run_status. "
         "Report the run_id when done.",
@@ -248,6 +252,13 @@ def test_run_retrofit_simulation():
     tool_names = result.tool_names
     assert "run_simulation" in tool_names, (
         f"run_simulation not called. Tools: {tool_names}"
+    )
+
+    assert result.tool_ok("set_object_property") is not False, (
+        "set_object_property returned ok:false — retrofit would equal the baseline"
+    )
+    assert "set_object_property" in tool_names, (
+        f"Lighting retrofit not applied. Tools: {tool_names}"
     )
 
     # Same success gate as the baseline sim — compare_runs consumes this
