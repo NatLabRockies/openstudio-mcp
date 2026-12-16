@@ -849,6 +849,9 @@ def read_inner_calls(audit_file: Path) -> list[dict]:
             args = json.loads(e.get("args") or "{}")
         except json.JSONDecodeError:  # truncated preview (server ran without MCP_AUDIT_ARGS_MAX=0)
             args = {}
-        calls.append({"tool": e.get("tool"), "input": args if isinstance(args, dict) else {},
-                      "ok": e.get("ok")})
-    return calls
+        # ts is written at completion; ts - ms is when the call started
+        start = (e.get("ts") or 0) - (e.get("ms") or 0) / 1000
+        calls.append((start, {"tool": e.get("tool"), "input": args if isinstance(args, dict) else {},
+                              "ok": e.get("ok")}))
+    calls.sort(key=lambda c: c[0])  # stable: equal starts keep file order
+    return [c for _, c in calls]

@@ -455,6 +455,22 @@ def test_read_inner_calls_keeps_only_calls_made_inside_execute(tmp_path):
     assert read_inner_calls(tmp_path / "missing.jsonl") == []
 
 
+def test_read_inner_calls_orders_by_start_not_completion(tmp_path):
+    # The audit line is written when a call finishes; overlapping calls inside
+    # `execute` (asyncio.gather) must still grade in the order they started.
+    from llm.runner import read_inner_calls
+    audit = tmp_path / "audit.jsonl"
+    audit.write_text("\n".join([
+        json.dumps({"ts": 10.2, "ms": 100.0, "event": "tool_call", "tool": "run_simulation",
+                    "ok": True, "args": '{"osm_path": "b"}'}),  # started 10.1
+        json.dumps({"ts": 10.5, "ms": 500.0, "event": "tool_call", "tool": "run_simulation",
+                    "ok": False, "args": '{"osm_path": "a"}'}),  # started 10.0
+    ]))
+    calls = read_inner_calls(audit)
+    assert [c["input"]["osm_path"] for c in calls] == ["a", "b"]
+    assert calls[0]["ok"] is False
+
+
 def test_code_mode_inner_calls_reach_every_grading_check():
     # Regression: #303 — with Code Mode on, tool_ok never failed, pinned args were
     # skipped and create_measure's name was invisible, because grading read only
