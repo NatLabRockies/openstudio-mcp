@@ -451,10 +451,16 @@ def test_retrofit_run_requires_edit_then_save_then_sim_of_saved_file():
     # run_simulation on the path that save returned, before that run
     from llm.test_01_setup import retrofit_run
     lights = "Baseline Model Lights Definition"
-    edit_ok = ("set_object_property", {}, {"ok": True, "name": lights, "new_value": 8.611})
+    lpd = "setWattsperSpaceFloorArea"
+    edit_ok = ("set_object_property", {}, {"ok": True, "name": lights, "setter_method": lpd,
+                                           "new_value": 8.611})
+    edit_watts = ("set_object_property", {}, {"ok": True, "name": lights,
+                                              "setter_method": "setLightingLevel", "new_value": 8.611})
     edit_bad = ("set_object_property", {}, {"ok": False})
-    edit_same = ("set_object_property", {}, {"ok": True, "name": lights, "new_value": 10.764})
-    edit_other = ("set_object_property", {}, {"ok": True, "name": "Other Lights", "new_value": 8.611})
+    edit_same = ("set_object_property", {}, {"ok": True, "name": lights, "setter_method": lpd,
+                                             "new_value": 10.764})
+    edit_other = ("set_object_property", {}, {"ok": True, "name": "Other Lights",
+                                              "setter_method": lpd, "new_value": 8.611})
     save = ("save_osm_model", {"save_name": "r"}, {"ok": True, "osm_path": "/runs/models/r.osm"})
     sim = ("run_simulation", {"osm_path": "/runs/models/r.osm"}, {"ok": True, "run_id": "x"})
     sim_base = ("run_simulation", {"osm_path": "/runs/b.osm"}, {"ok": True, "run_id": "y"})
@@ -471,6 +477,7 @@ def test_retrofit_run_requires_edit_then_save_then_sim_of_saved_file():
                 [edit_same, save, sim],              # setter left the old value
                 [edit_other, save, sim],             # edited the wrong object
                 [edit_ok, save, sim_base, save_b],   # b.osm saved only after its run
-                [edit_ok, edit_same, save, sim]):    # cut reverted before the save
+                [edit_ok, edit_same, save, sim],     # cut reverted before the save
+                [edit_watts, save, sim]):            # total watts, not density
         run_id, problem = retrofit_run(_transcript(*bad).calls_with_results())
         assert run_id is None and problem, bad

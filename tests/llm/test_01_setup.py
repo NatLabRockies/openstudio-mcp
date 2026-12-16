@@ -240,11 +240,15 @@ def retrofit_run(calls) -> tuple[str | None, str | None]:
         return (res or {}).get("ok") is True
 
     # Only the last edit to the lights counts: a later one may revert the cut
-    edits = [(i, r.get("new_value")) for i, (n, _, r) in enumerate(calls)
+    edits = [(i, r) for i, (n, _, r) in enumerate(calls)
              if n == "set_object_property" and ok(r) and r.get("name") == RETROFIT_LIGHTS]
-    last = edits[-1][1] if edits else None
-    if not isinstance(last, (int, float)) or abs(last - RETROFIT_LPD_W_M2) >= 0.01:
-        return None, f"the last set_object_property on {RETROFIT_LIGHTS} did not leave {RETROFIT_LPD_W_M2} W/m2"
+    last = edits[-1][1] if edits else {}
+    value = last.get("new_value")
+    # new_value is the readback of whichever setter ran, so it must be the density one
+    if (last.get("setter_method") != "setWattsperSpaceFloorArea"
+            or not isinstance(value, (int, float)) or abs(value - RETROFIT_LPD_W_M2) >= 0.01):
+        return None, (f"the last set_object_property on {RETROFIT_LIGHTS} did not "
+                      f"set its density to {RETROFIT_LPD_W_M2} W/m2")
     edits = [i for i, _ in edits]
     saves = [(i, r.get("osm_path")) for i, (n, _, r) in enumerate(calls)
              if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
