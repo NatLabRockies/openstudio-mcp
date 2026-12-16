@@ -461,5 +461,8 @@ def test_retrofit_problem_requires_edit_then_save_then_sim_of_saved_file():
                 [edit_ok, sim, save],             # simulated before saving
                 [save, edit_ok, sim],             # saved before the edit
                 [edit_ok, save, sim_base],        # simulated some other file
-                [edit_bad, save, sim]):           # edit never landed
+                [edit_bad, save, sim],            # edit never landed
+                # simulated b.osm, then saved it: the run used the old file
+                [edit_ok, save, sim_base,
+                 ("save_osm_model", {"osm_path": "/runs/b.osm"}, {"ok": True, "osm_path": "/runs/b.osm"})]):
         assert retrofit_problem(_transcript(*bad).calls_with_results()), bad

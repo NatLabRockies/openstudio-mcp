@@ -241,10 +241,10 @@ def retrofit_problem(calls) -> str | None:
              if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
     if not saves:
         return "no successful save_osm_model after the last successful edit"
-    saved = {p for _, p in saves}
-    if not any(n == "run_simulation" and inp.get("osm_path") in saved
-               for i, (n, inp, _) in enumerate(calls) if i > saves[0][0]):
-        return f"run_simulation never ran the saved retrofit model {sorted(saved)}"
+    # Each simulation counts only if its file was saved before it ran
+    if not any(n == "run_simulation" and inp.get("osm_path") in {p for s, p in saves if s < i}
+               for i, (n, inp, _) in enumerate(calls)):
+        return f"run_simulation never ran the saved retrofit model {sorted({p for _, p in saves})}"
     return None
 
 
