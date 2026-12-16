@@ -148,7 +148,7 @@ Comparative runs:
 |---|---|---|---|
 | Cross-model sweep | 2026-03-28 | haiku / sonnet / opus, same 180-test suite | haiku 88.9% / sonnet 94.4% / opus 94.4%. Opus matches sonnet but costs ~1.7×. Haiku is 40% cheaper at the cost of 5.5pp. |
 | FastMCP CodeMode A/B | 2026-04-05 | CodeMode OFF / ON, same 129 progressive tests | OFF 95.3% / ON **24.0%** — 71pp regression. See [`../archived/codemode-benchmark-2026-04-05.md`](../archived/codemode-benchmark-2026-04-05.md). |
-| CodeMode re-test | 2026-12-15 | CodeMode OFF / ON × client tool search off / on (3 repeats each), 157 setup + progressive tests | Tool search off: OFF 94.7% / ON 93.0%, ON uses ~55% fewer cache-read tokens. Tool search on: OFF 93.2% / ON 94.5%. Grading is asymmetric for calls inside `execute`. See [`llm-benchmarking-codemode-2026-12.md`](llm-benchmarking-codemode-2026-12.md). |
+| CodeMode re-test | 2026-12-15/16 | CodeMode OFF / ON × client tool search off / on (3 repeats each), 157 setup + progressive tests | Tool search off: OFF 94.7% / ON 93.0%, ON uses ~55% fewer cache-read tokens. Tool search on: OFF 93.2% / ON 94.5%. Grading is asymmetric for calls inside `execute`. See [`llm-benchmarking-codemode-2026-12.md`](llm-benchmarking-codemode-2026-12.md). |
 
 ## Per-Tool Discovery Matrix
 
@@ -317,7 +317,7 @@ Only cases where expected tool wasn't called.
 6. **Multi-step workflows are fragile** — floorspacejs_to_typical consistently stalls. Single-tool discovery is robust.
 7. **Retries help** — default retries=2 catches transient failures. retries=1 is useful for first-attempt signal.
 8. **Generic access pattern works** — inspect_component/modify_component pass at all levels, validating Phase C's dynamic property access
-9. **Claude Code tool search lets agents call a tool before loading its schema** (2026-12). With tool search on (Claude Code's default) and Code Mode off, Sonnet called a deferred tool with empty arguments `{}` in 34 to 42 of 157 tests per run (3 runs). The server rejected most of these as "Missing required argument", and the agent then retried correctly. Tools with only optional arguments accept the empty call and run with defaults: `adjust_thermostat_setpoints` applied a zero offset. First-call-strict grading counts these as failures. This is client behavior, not a server bug. See [llm-benchmarking-codemode-2026-12.md](llm-benchmarking-codemode-2026-12.md#tool-search-on).
+9. **Claude Code tool search lets agents call a tool before loading its schema** (2026-12). With tool search on (Claude Code's default) and Code Mode off, Sonnet called a deferred tool with empty arguments `{}` before loading its schema; in 34 to 42 of 157 tests per run (3 runs), at least one such call was rejected as "Missing required argument", and the agent then usually retried correctly. Tools with only optional arguments accept the empty call and run with defaults: `adjust_thermostat_setpoints` applied a zero offset. First-call-strict grading counts these as failures. This is client behavior, not a server bug. See [llm-benchmarking-codemode-2026-12.md](llm-benchmarking-codemode-2026-12.md#tool-search-on).
 
 ## Running
 

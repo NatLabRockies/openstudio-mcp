@@ -31,8 +31,8 @@ Claude Code, FastMCP and the `fastmcp[code-mode]` extra have all changed since t
 | Sandbox | `OSMCP_SANDBOX=posix`: with the default `auto`, Landlock blocks reads on Docker Desktop for Mac bind mounts and every measure fails (#299) |
 | Repeats | 3 per arm, 2026-12-15 and 2026-12-16 (macOS, Docker Desktop) |
 
-Every row in both arms made 0 ToolSearch calls. With Code Mode on, 156 of 157
-rows used `execute`, about 400 times per run.
+Every row in both arms made 0 ToolSearch calls. With Code Mode on, every row
+used `execute`, about 400 times per run.
 
 Before the re-test could run, four problems had to be fixed:
 
@@ -54,7 +54,7 @@ Before the re-test could run, four problems had to be fixed:
 | Output tokens per run | 119k | 136k (+15%) |
 | Turns per run | 779 | 732 (−6%) |
 | Cost per run (list price) | $12.96 | $11.74 (−9%) |
-| Wall time per run | 29.6 min | 32.2 min (+9%) |
+| Wall time per run | 29.5 min | 32.2 min (+9%) |
 
 Token, turn, cost and time figures are means. For Code Mode off they cover all
 three runs. For Code Mode on they cover the two clean repeats only.
@@ -72,7 +72,7 @@ time rows are per-run means.
 |---|---|---|
 | Passed | 439/471 (93.2%); per run 145, 147, 147 | 445/471 (94.5%); per run 149, 146, 150 |
 | ToolSearch calls per run | 57 | 158, about 1 per test (April: 5.8 per test) |
-| Tests with a rejected empty-argument call, per run | 36, 42, 34 | 0, 1, 0 |
+| Tests with a rejected empty-argument call, per run | 36, 42, 34 | 0, 0, 0 |
 | Cache-read tokens | 15.2M | 17.2M |
 | Output tokens | 140k | 150k |
 | Turns | 950 | 866 |
@@ -90,8 +90,8 @@ time rows are per-run means.
 before loading its schema.** It sends empty arguments (`{}`). In 34 to 42 of 157
 tests per run, at least one such call was rejected with "Missing required
 argument"; the agent then usually retried with arguments and finished the task.
-The pattern does not appear with tool search off, and appears once in three
-runs with Code Mode on. In 26 of the 32 failures over the three runs, the
+The pattern does not appear with tool search off or with Code Mode on (one
+Code Mode run made a single empty call, to a tool name that does not exist). In 26 of the 32 failures over the three runs, the
 first call to a tool the grader checks (one in the case's accepted set, or one
 with pinned arguments) had empty arguments. The grader is strict about that
 first call, so the test failed even when a retry succeeded: the call returned
@@ -110,7 +110,8 @@ three Code Mode tools; the agent then worked through them, with none of April's
 repeated searching. Its failures are measure_replace_terminals L1 to L3 in every
 run (the grading artifact below, 9 of 26), import_floorplan L1 in every run,
 air_loop_details L2, plant_loop_details L1 and thermal_zones L1 in two runs, and
-single wrong-tool failures elsewhere.
+eight single failures elsewhere (mostly wrong tool; python_ems_control L1 failed
+on outcome and sim_errors L1 called no MCP tool).
 
 ## Which cases fail
 
