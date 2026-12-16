@@ -424,3 +424,93 @@ def test_nodiscovery_arm_plumbing(monkeypatch):
 
     monkeypatch.setenv("CLAUDECODE", "1")
     assert "CLAUDECODE" not in _claude_env()
+
+
+def _audit_line(tool, ok, args=None, event="tool_call"):
+    rec = {"ts": 1.0, "event": event, "tool": tool, "ok": ok}
+    if args is not None:
+        rec["args"] = args if isinstance(args, str) else json.dumps(args)
+    return json.dumps(rec)
+
+
+def test_read_inner_calls_keeps_only_calls_made_inside_execute(tmp_path):
+    # Regression: #303 — the server audit is the only record of calls made inside
+    # Code Mode `execute`; meta-tool lines and non-call events must not count.
+    from llm.runner import read_inner_calls
+    audit = tmp_path / "audit.jsonl"
+    audit.write_text("\n".join([
+        _audit_line("search", True, {"query": "lights"}),
+        _audit_line("create_measure", True, {"name": "m1", "run_body": "x" * 500}),
+        _audit_line("run_simulation", False),
+        _audit_line("set_object_property", True, '{"value": 8.6'),  # truncated preview
+        json.dumps({"ts": 2.0, "event": "sim_queued", "run_id": "r1"}),
+        _audit_line("execute", True, {"code": "..."}),
+        "not json",
+    ]))
+    assert read_inner_calls(audit) == [
+        {"tool": "create_measure", "input": {"name": "m1", "run_body": "x" * 500}, "ok": True},
+        {"tool": "run_simulation", "input": {}, "ok": False},
+        {"tool": "set_object_property", "input": {}, "ok": True},
+    ]
+    assert read_inner_calls(tmp_path / "missing.jsonl") == []
+
+
+def test_code_mode_inner_calls_reach_every_grading_check():
+    # Regression: #303 — with Code Mode on, tool_ok never failed, pinned args were
+    # skipped and create_measure's name was invisible, because grading read only
+    # top-level tool_use blocks; names built at run time were missed too.
+    code = 't = "list_" + "spaces"\nawait call_tool(t, {})\nawait call_tool("create_measure", {})'
+    r = _parse_stream_json(_ndjson(
+        _assistant("e1", "mcp__openstudio__execute", {"code": code}),
+        _tool_result("e1", "done"),
+        {"type": "result", "result": "ok"},
+    ))
+    assert r.tool_names == ["create_measure"]  # regex fallback: misses the built name
+    r.inner_calls = [
+        {"tool": "list_spaces", "input": {}, "ok": True},
+        {"tool": "create_measure", "input": {"name": "m1"}, "ok": False},
+        {"tool": "create_measure", "input": {"name": "m1"}, "ok": True},
+    ]
+    assert r.tool_names == ["list_spaces", "create_measure", "create_measure"]
+    assert r.code_mode_tool_calls == ["list_spaces", "create_measure", "create_measure"]
+    assert r.tool_ok("create_measure") is False  # first call failed
+    assert [x["ok"] for x in r.results_for("create_measure")] == [False, True]
+    inner = [c for c in r.mcp_tool_calls if c["tool"] == "mcp__openstudio__create_measure"]
+    assert inner[0]["input"] == {"name": "m1"}
+
+
+def test_run_claude_code_mode_reads_the_server_audit(monkeypatch, tmp_path):
+    # Regression: #303 — the harness must hand the server an audit file outside
+    # /runs (the agent can read /runs) and load it into the result afterwards.
+    import llm.runner as runner
+    monkeypatch.setenv("LLM_TESTS_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("LLM_TESTS_MEASURES_DIR", str(tmp_path / "measures"))
+    monkeypatch.delenv("LLM_TESTS_PROVIDER", raising=False)
+    monkeypatch.delenv("LLM_TESTS_TRANSPORT", raising=False)
+    seen = {}
+
+    def fake_run(cmd, **_):
+        from pathlib import Path
+        cfg = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
+        args = cfg["mcpServers"]["openstudio"]["args"]
+        seen["args"] = args
+        mounts = [a for a in args if a.endswith(":/audit")]
+        if mounts:
+            host = Path(mounts[0].removesuffix(":/audit"))
+            name = next(a for a in args if a.startswith("MCP_AUDIT_FILE="))
+            (host / name.split("/")[-1]).write_text(_audit_line("list_spaces", True, {}))
+        import subprocess
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"type": "result", "result": "ok"}',
+                                           stderr="")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setenv("LLM_TESTS_CODE_MODE", "1")
+    r = runner.run_claude("hi")
+    assert "MCP_AUDIT_ARGS_MAX=0" in seen["args"]
+    assert r.inner_calls == [{"tool": "list_spaces", "input": {}, "ok": True}]
+    assert r.tool_names == ["list_spaces"]
+
+    monkeypatch.setenv("LLM_TESTS_CODE_MODE", "0")
+    r = runner.run_claude("hi")
+    assert not any(a.endswith(":/audit") for a in seen["args"]), seen["args"]
+    assert r.inner_calls is None

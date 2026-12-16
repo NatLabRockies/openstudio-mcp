@@ -392,6 +392,7 @@ Don't expose port 8000 to the public internet directly.
 | `OSMCP_RETENTION_SWEEP_SECONDS` | `3600` | how often the retention daemon sweeps (60s floor) |
 | `MCP_AUDIT` | `on` | structured audit logging (tool calls + sim lifecycle); `off` to disable |
 | `MCP_AUDIT_FILE` | — | also append audit JSON lines to this file (e.g. `/runs/audit.log`) |
+| `MCP_AUDIT_ARGS_MAX` | `300` | characters of each tool call's arguments kept in its audit line (`0` = no limit) |
 | `OSMCP_MAX_UPLOAD_MB` | `200` | max size of a single uploaded file |
 | `OSMCP_USER_QUOTA_MB` | `4096` | per-user cap on total bytes under `uploads/` (`0` = unlimited) |
 | `OSMCP_UPLOAD_URL_TTL` | `300` | seconds a signed upload URL stays valid |
