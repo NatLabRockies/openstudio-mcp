@@ -127,6 +127,8 @@ def start_http_server(*, image: str, leg_dir: Path, measures_dir: Path,
         "-e", "MCP_TOKENS",
         "-e", "OPENSTUDIO_MCP_MODE=prod",
         "-e", "OSMCP_CODE_MODE=0",
+        # Same Landlock workaround as the stdio harness (_docker_mcp_args)
+        *(["-e", f"OSMCP_SANDBOX={sandbox}"] if (sandbox := os.environ.get("OSMCP_SANDBOX")) is not None else []),
         image, "openstudio-mcp",
     ], env=env, check=True, capture_output=True)
     _wait_for_http(f"http://127.0.0.1:{port}/mcp", name)
@@ -195,6 +197,13 @@ def http_unsupported(transport: str, arms: list[str], env: dict,
     return None
 
 
+def parse_model_spec(spec: str) -> tuple[str, str]:
+    """MODEL[:PROVIDER] -> (model, provider). Splits on the LAST colon: model
+    ids such as openrouter/nvidia/nemotron-3.5-super-vl:free contain colons."""
+    model, sep, provider = spec.rpartition(":")
+    return (model, provider or "claude") if sep else (spec, "claude")
+
+
 def leg_env(base: dict, *, model: str, provider: str, arm: str, image: str,
             runs_dir: Path, meta: dict, repeat: int) -> dict:
     """Per-leg environment. The /measures volume must persist WITHIN a leg
@@ -242,10 +251,7 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "sweep_meta.json").write_text(json.dumps(meta, indent=2))
 
-    models = []
-    for spec in args.model:
-        model, _, provider = spec.partition(":")
-        models.append((model, provider or "claude"))
+    models = [parse_model_spec(spec) for spec in args.model]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
     unsupported = http_unsupported(args.transport, arms, os.environ,
                                    [provider for _, provider in models])

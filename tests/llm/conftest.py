@@ -186,6 +186,34 @@ def summary_metric_euis(result) -> list[float]:
     return euis
 
 
+def _run_records():
+    for rec in _RUNS_DIR.glob("run_*/run_record.json"):
+        try:
+            data = json.loads(rec.read_text())
+        except (OSError, ValueError):
+            continue
+        if data.get("run_id"):
+            yield data
+
+
+def existing_run_ids() -> set[str]:
+    """run_ids already on disk; snapshot before a test so its own runs stand out."""
+    return {d["run_id"] for d in _run_records()}
+
+
+def successful_new_run(before: set[str]) -> str | None:
+    """run_id of the newest run not in `before`, if that run succeeded.
+
+    Code Mode hides get_run_status results inside `execute` output, so setup
+    reads the server's own run_record.json instead. Only runs created during
+    the test count (no host/container clock comparison), and only the newest:
+    an earlier success must not stand in for a later failed or running one.
+    """
+    new = [d for d in _run_records() if d["run_id"] not in before]
+    newest = max(new, key=lambda d: d.get("created_at") or 0, default=None)
+    return newest["run_id"] if newest and newest.get("status") == "success" else None
+
+
 # File where test_01_setup saves the retrofit run_id for compare_runs tests
 _RETROFIT_RUN_ID_FILE = _RUNS_DIR / "llm-test-retrofit-run-id.txt"
 RETROFIT_RUN_ID_FILE = "/runs/llm-test-retrofit-run-id.txt"
@@ -594,6 +622,7 @@ def pytest_sessionfinish(session, exitstatus):
         "arm": os.environ.get("LLM_TESTS_ARM", "full"),
         "image": os.environ.get("LLM_TESTS_IMAGE", "openstudio-mcp:dev"),
         "transport": transport_name(),
+        "sandbox": os.environ.get("OSMCP_SANDBOX", "auto"),
         "retries": MAX_RETRIES,
         "timeout_base": int(os.environ.get("LLM_TESTS_TIMEOUT_BASE", "120")),
         "timeout_floor": int(os.environ.get("LLM_TESTS_TIMEOUT_FLOOR", "0")),

@@ -109,6 +109,12 @@ class AgentResult:
         return [c for c in self.tool_calls if c["tool"] not in BUILTIN_TOOLS]
 
     @property
+    def code_executions(self) -> int:
+        """Code Mode `execute` calls the agent made."""
+        return sum(1 for c in self.mcp_tool_calls
+                   if c["tool"].removeprefix("mcp__openstudio__") == "execute")
+
+    @property
     def code_mode_tool_calls(self) -> list[str]:
         """Extract tool names from CodeMode execute calls."""
         names = []
@@ -327,10 +333,7 @@ class AgentResult:
             "dropped_files": self.dropped_files,
             "is_timeout": self.is_error and "Timed out" in self.final_text,
             "code_mode_active": bool(self.code_mode_tool_calls),
-            "code_executions": sum(
-                1 for c in self.mcp_tool_calls
-                if c["tool"].removeprefix("mcp__openstudio__") == "execute"
-            ),
+            "code_executions": self.code_executions,
         }
 
 
@@ -488,6 +491,11 @@ def _run_claude(
         "--no-session-persistence",
         "--allowedTools", allowed_tools,
         "--system-prompt", system_prompt,
+        # Only the test's MCP server and no user hooks/plugins: otherwise every
+        # global MCP server (other openstudio-mcp copies included) and user hook
+        # reaches the agent — ~373k tokens/turn with ENABLE_TOOL_SEARCH=false.
+        "--strict-mcp-config",
+        "--setting-sources", "project",
     ]
     # Arm "nohost": remove host-touching tools entirely — tests whether the
     # harness-escape behavior is STOPPABLE, and what the agent does when the
@@ -772,6 +780,12 @@ def _docker_mcp_args() -> list[str]:
     # the composite arm "nodiscovery-noskills" gets the server flag too.
     if "noskills" in os.environ.get("LLM_TESTS_ARM", ""):
         args += ["-e", "OSMCP_DISABLE_KNOWLEDGE_SKILLS=1"]
+    # Landlock (the server's default "auto" sandbox) denies reads on Docker
+    # Desktop for Mac bind mounts, so measures there see an empty workflow.osw;
+    # macOS sweeps set OSMCP_SANDBOX=posix.
+    # "" is the server's "off" alias, so forward it too
+    if (sandbox := os.environ.get("OSMCP_SANDBOX")) is not None:
+        args += ["-e", f"OSMCP_SANDBOX={sandbox}"]
     args += [image, "openstudio-mcp"]
     return args
 

@@ -44,6 +44,7 @@ LLM_TESTS_ENABLED=1 LLM_TESTS_RETRIES=2 pytest tests/llm/ -v
 | `LLM_TESTS_PROVIDER` | `claude` | Agent backend: `claude` or `codex` (codex prepends the system prompt to the user prompt; no allowed-tools/max-turns equivalent) |
 | `LLM_TESTS_CODEX_CMD` | (auto) | codex CLI path override (default: PATH, then the Windows install dir) |
 | `LLM_TESTS_IMAGE` | `openstudio-mcp:dev` | MCP server image — sweeps pin the release tag |
+| `OSMCP_SANDBOX` | server default (`auto`) | Passed to the MCP server container. Use `posix` on Docker Desktop for Mac: Landlock there blocks reads on the bind-mounted `/runs`, so every measure (including `change_building_location`) and simulation fails |
 | `LLM_TESTS_ARM` | `full` | Assistance-layer ablation (see below) |
 | `LLM_TESTS_TRANSPORT` | `stdio` | `http` targets a running server via `LLM_TESTS_MCP_URL` + `LLM_TESTS_MCP_TOKEN`; prompts move to that user's area (`tests/llm/transport.py`). `scripts/benchmark_sweep.py --transport http` starts one server per leg |
 | `LLM_TESTS_TIMEOUT_FLOOR` | `0` | Suite-wide minimum timeout in seconds (`LLM_TESTS_TIMEOUT_BASE` only reaches `test_06`) |

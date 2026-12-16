@@ -424,3 +424,65 @@ def test_nodiscovery_arm_plumbing(monkeypatch):
 
     monkeypatch.setenv("CLAUDECODE", "1")
     assert "CLAUDECODE" not in _claude_env()
+
+def test_docker_mcp_args_pass_osmcp_sandbox(monkeypatch, tmp_path):
+    # Validates: OSMCP_SANDBOX reaches the server container only when set, so
+    # macOS sweeps can run measures (Landlock blocks bind-mount reads there)
+    from llm.runner import _docker_mcp_args
+    monkeypatch.setenv("LLM_TESTS_MEASURES_DIR", str(tmp_path / "measures"))
+    monkeypatch.delenv("OSMCP_SANDBOX", raising=False)
+    assert not any(a.startswith("OSMCP_SANDBOX=") for a in _docker_mcp_args())
+    monkeypatch.setenv("OSMCP_SANDBOX", "posix")
+    args = _docker_mcp_args()
+    assert "OSMCP_SANDBOX=posix" in args
+    assert args.index("OSMCP_SANDBOX=posix") < args.index("openstudio-mcp")
+    # An empty value is the server's "off" alias, not "unset" (review of #297)
+    monkeypatch.setenv("OSMCP_SANDBOX", "")
+    assert "OSMCP_SANDBOX=" in _docker_mcp_args()
+
+
+def test_run_claude_isolates_from_user_mcp_and_settings(monkeypatch, tmp_path):
+    # Regression: the agent under test inherited the user's global MCP servers
+    # (other openstudio-mcp copies, ~373k tokens with tool search off) and hooks
+    import llm.runner as runner
+    monkeypatch.setenv("LLM_TESTS_RUNS_DIR", str(tmp_path))
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        import subprocess
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout='{"type": "result", "result": "ok"}', stderr="")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    runner._run_claude("hi", use_mcp=False)
+    cmd = captured["cmd"]
+    assert "--strict-mcp-config" in cmd
+    assert cmd[cmd.index("--setting-sources") + 1] == "project"
+
+
+def test_successful_new_run_grades_the_newest_new_run(monkeypatch, tmp_path):
+    # Regression: under Code Mode get_run_status results hide inside execute,
+    # so sim setup graded successful runs as "unknown" and skipped 18 cases.
+    # Review of #297: only runs the test created count (no clock comparison,
+    # so Docker VM clock skew can't admit an older run or drop a new one),
+    # and the newest of them is graded, so an earlier success can't stand in
+    # for a later failed or still-running simulation.
+    import llm.conftest as llm_conftest
+    monkeypatch.setattr(llm_conftest, "_RUNS_DIR", tmp_path)
+
+    def run(run_id, status, created):
+        (tmp_path / run_id).mkdir(exist_ok=True)
+        (tmp_path / run_id / "run_record.json").write_text(json.dumps(
+            {"run_id": run_id, "status": status, "created_at": created}))
+
+    run("run_before", "success", 999.0)  # existed before the test, clock ahead
+    before = llm_conftest.existing_run_ids()
+    assert before == {"run_before"}
+    assert llm_conftest.successful_new_run(before) is None
+    run("run_a", "success", 100.0)
+    assert llm_conftest.successful_new_run(before) == "run_a"
+    run("run_b", "running", 200.0)
+    assert llm_conftest.successful_new_run(before) is None
+    run("run_b", "success", 200.0)
+    assert llm_conftest.successful_new_run(before) == "run_b"
