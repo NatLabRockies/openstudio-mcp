@@ -486,5 +486,3 @@ def test_successful_new_run_grades_the_newest_new_run(monkeypatch, tmp_path):
     assert llm_conftest.successful_new_run(before) is None
     run("run_b", "success", 200.0)
     assert llm_conftest.successful_new_run(before) == "run_b"
-
-
