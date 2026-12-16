@@ -1,5 +1,8 @@
 ---
 description: OpenStudio SDK, CLI, and external resource references
+paths:
+  - "mcp_server/**"
+  - "tests/**"
 ---
 
 ## OpenStudio SDK (3.11.0)
