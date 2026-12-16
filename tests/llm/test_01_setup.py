@@ -225,27 +225,36 @@ def test_run_baseline_simulation():
     assert not result.is_error, f"Simulation failed: {result.final_text}"
 
 
-def retrofit_problem(calls) -> str | None:
-    """Why the simulated file may lack the lighting cut, or None if it has it.
+RETROFIT_LIGHTS = "Baseline Model Lights Definition"
+RETROFIT_LPD_W_M2 = 8.611  # 0.8 W/ft2, 20% below the baseline's 1.0
 
-    run_simulation simulates the file on disk, so the run must use the path
-    returned by a successful save that followed the last successful edit.
+
+def retrofit_run(calls) -> tuple[str | None, str | None]:
+    """(run_id of the retrofit simulation, None), or (None, why there is none).
+
+    run_simulation simulates the file on disk, so the run must use a path
+    returned by a successful save that followed the last edit that set the
+    lights to RETROFIT_LPD_W_M2, and that save must come before the run.
     """
     def ok(res):
         return (res or {}).get("ok") is True
 
-    edits = [i for i, (n, _, r) in enumerate(calls) if n == "set_object_property" and ok(r)]
+    edits = [i for i, (n, _, r) in enumerate(calls)
+             if n == "set_object_property" and ok(r) and r.get("name") == RETROFIT_LIGHTS
+             and isinstance(r.get("new_value"), (int, float))
+             and abs(r["new_value"] - RETROFIT_LPD_W_M2) < 0.01]
     if not edits:
-        return "set_object_property never succeeded"
+        return None, f"set_object_property never set {RETROFIT_LIGHTS} to {RETROFIT_LPD_W_M2} W/m2"
     saves = [(i, r.get("osm_path")) for i, (n, _, r) in enumerate(calls)
              if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
     if not saves:
-        return "no successful save_osm_model after the last successful edit"
-    # Each simulation counts only if its file was saved before it ran
-    if not any(n == "run_simulation" and inp.get("osm_path") in {p for s, p in saves if s < i}
-               for i, (n, inp, _) in enumerate(calls)):
-        return f"run_simulation never ran the saved retrofit model {sorted({p for _, p in saves})}"
-    return None
+        return None, "no successful save_osm_model after the last successful edit"
+    runs = [r.get("run_id") for i, (n, inp, r) in enumerate(calls)
+            if n == "run_simulation" and ok(r) and r.get("run_id")
+            and inp.get("osm_path") in {p for s, p in saves if s < i}]
+    if not runs:
+        return None, f"run_simulation never ran the saved retrofit model {sorted({p for _, p in saves})}"
+    return runs[-1], None
 
 
 def test_run_retrofit_simulation():
@@ -285,15 +294,18 @@ def test_run_retrofit_simulation():
     sim_paths = [c["input"].get("osm_path") for c in result.mcp_tool_calls
                  if c["tool"].endswith("run_simulation")]
     # Results inside Code Mode `execute` are not visible; check order when they are
+    retrofit_id = None
     if not any(c["tool"].endswith("__execute") for c in result.mcp_tool_calls):
-        problem = retrofit_problem(result.calls_with_results())
+        retrofit_id, problem = retrofit_run(result.calls_with_results())
         assert problem is None, f"{problem}. Tools: {tool_names}"
     assert BASELINE_MODEL not in sim_paths, (
         f"Simulated the unmodified baseline file: {sim_paths}"
     )
 
     # Same success gate as the baseline sim — compare_runs consumes this
-    statuses = result.results_for("get_run_status")
+    # Grade the run that used the saved retrofit file, when it is known
+    statuses = [r for r in result.results_for("get_run_status")
+                if retrofit_id is None or r.get("run", {}).get("run_id") == retrofit_id]
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
     assert final_state == "success", (
@@ -301,9 +313,9 @@ def test_run_retrofit_simulation():
     )
 
     # Extract run_id from tool call inputs
-    run_id = None
+    run_id = retrofit_id
     for call in result.mcp_tool_calls:
-        if call["tool"].endswith("get_run_status"):
+        if not run_id and call["tool"].endswith("get_run_status"):
             run_id = call["input"].get("run_id", "")
             break
 
