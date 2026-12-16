@@ -470,6 +470,7 @@ def test_retrofit_run_requires_edit_then_save_then_sim_of_saved_file():
                 [edit_bad, save, sim],               # edit never landed
                 [edit_same, save, sim],              # setter left the old value
                 [edit_other, save, sim],             # edited the wrong object
-                [edit_ok, save, sim_base, save_b]):  # b.osm saved only after its run
+                [edit_ok, save, sim_base, save_b],   # b.osm saved only after its run
+                [edit_ok, edit_same, save, sim]):    # cut reverted before the save
         run_id, problem = retrofit_run(_transcript(*bad).calls_with_results())
         assert run_id is None and problem, bad

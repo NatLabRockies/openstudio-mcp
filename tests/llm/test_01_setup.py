@@ -233,18 +233,19 @@ def retrofit_run(calls) -> tuple[str | None, str | None]:
     """(run_id of the retrofit simulation, None), or (None, why there is none).
 
     run_simulation simulates the file on disk, so the run must use a path
-    returned by a successful save that followed the last edit that set the
-    lights to RETROFIT_LPD_W_M2, and that save must come before the run.
+    returned by a successful save after the last edit to the lights, that edit
+    must leave them at RETROFIT_LPD_W_M2, and the save must come before the run.
     """
     def ok(res):
         return (res or {}).get("ok") is True
 
-    edits = [i for i, (n, _, r) in enumerate(calls)
-             if n == "set_object_property" and ok(r) and r.get("name") == RETROFIT_LIGHTS
-             and isinstance(r.get("new_value"), (int, float))
-             and abs(r["new_value"] - RETROFIT_LPD_W_M2) < 0.01]
-    if not edits:
-        return None, f"set_object_property never set {RETROFIT_LIGHTS} to {RETROFIT_LPD_W_M2} W/m2"
+    # Only the last edit to the lights counts: a later one may revert the cut
+    edits = [(i, r.get("new_value")) for i, (n, _, r) in enumerate(calls)
+             if n == "set_object_property" and ok(r) and r.get("name") == RETROFIT_LIGHTS]
+    last = edits[-1][1] if edits else None
+    if not isinstance(last, (int, float)) or abs(last - RETROFIT_LPD_W_M2) >= 0.01:
+        return None, f"the last set_object_property on {RETROFIT_LIGHTS} did not leave {RETROFIT_LPD_W_M2} W/m2"
+    edits = [i for i, _ in edits]
     saves = [(i, r.get("osm_path")) for i, (n, _, r) in enumerate(calls)
              if i > edits[-1] and n == "save_osm_model" and ok(r) and r.get("osm_path")]
     if not saves:
