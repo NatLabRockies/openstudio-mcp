@@ -494,6 +494,11 @@ def _run_claude(
         "--no-session-persistence",
         "--allowedTools", allowed_tools,
         "--system-prompt", system_prompt,
+        # Only the test's MCP server and no user hooks/plugins: otherwise every
+        # global MCP server (other openstudio-mcp copies included) and user hook
+        # reaches the agent — ~373k tokens/turn with ENABLE_TOOL_SEARCH=false.
+        "--strict-mcp-config",
+        "--setting-sources", "project",
     ]
     # Arm "nohost": remove host-touching tools entirely — tests whether the
     # harness-escape behavior is STOPPABLE, and what the agent does when the

@@ -538,3 +538,23 @@ def test_docker_mcp_args_pass_osmcp_sandbox(monkeypatch, tmp_path):
     args = _docker_mcp_args()
     assert "OSMCP_SANDBOX=posix" in args
     assert args.index("OSMCP_SANDBOX=posix") < args.index("openstudio-mcp")
+
+
+def test_run_claude_isolates_from_user_mcp_and_settings(monkeypatch, tmp_path):
+    # Regression: the agent under test inherited the user's global MCP servers
+    # (other openstudio-mcp copies, ~373k tokens with tool search off) and hooks
+    import llm.runner as runner
+    monkeypatch.setenv("LLM_TESTS_RUNS_DIR", str(tmp_path))
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        import subprocess
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout='{"type": "result", "result": "ok"}', stderr="")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    runner._run_claude("hi", use_mcp=False)
+    cmd = captured["cmd"]
+    assert "--strict-mcp-config" in cmd
+    assert cmd[cmd.index("--setting-sources") + 1] == "project"
