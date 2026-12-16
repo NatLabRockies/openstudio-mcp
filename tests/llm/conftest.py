@@ -594,6 +594,7 @@ def pytest_sessionfinish(session, exitstatus):
         "arm": os.environ.get("LLM_TESTS_ARM", "full"),
         "image": os.environ.get("LLM_TESTS_IMAGE", "openstudio-mcp:dev"),
         "transport": transport_name(),
+        "sandbox": os.environ.get("OSMCP_SANDBOX", "auto"),
         "retries": MAX_RETRIES,
         "timeout_base": int(os.environ.get("LLM_TESTS_TIMEOUT_BASE", "120")),
         "timeout_floor": int(os.environ.get("LLM_TESTS_TIMEOUT_FLOOR", "0")),
