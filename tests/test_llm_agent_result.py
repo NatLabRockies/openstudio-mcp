@@ -558,3 +558,18 @@ def test_run_claude_isolates_from_user_mcp_and_settings(monkeypatch, tmp_path):
     cmd = captured["cmd"]
     assert "--strict-mcp-config" in cmd
     assert cmd[cmd.index("--setting-sources") + 1] == "project"
+
+
+def test_successful_run_since_reads_server_run_records(monkeypatch, tmp_path):
+    # Regression: under Code Mode get_run_status results hide inside execute,
+    # so sim setup graded successful runs as "unknown" and skipped 18 cases
+    import llm.conftest as llm_conftest
+    monkeypatch.setattr(llm_conftest, "_RUNS_DIR", tmp_path)
+    for run_id, status, created in (("run_old", "success", 100.0),
+                                    ("run_failed", "failed", 300.0),
+                                    ("run_new", "success", 250.0)):
+        (tmp_path / run_id).mkdir()
+        (tmp_path / run_id / "run_record.json").write_text(json.dumps(
+            {"run_id": run_id, "status": status, "created_at": created}))
+    assert llm_conftest.successful_run_since(200.0) == "run_new"
+    assert llm_conftest.successful_run_since(400.0) is None

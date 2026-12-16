@@ -18,6 +18,7 @@ should call exactly these tools, not discover alternatives.
 from __future__ import annotations
 
 import re
+import time
 
 import pytest
 
@@ -27,6 +28,7 @@ from .conftest import (
     save_retrofit_run_id,
     save_sim_run_id,
     snapshot_fixture_model,
+    successful_run_since,
 )
 from .grading import host as grading_host
 from .runner import run_claude
@@ -177,6 +179,7 @@ def test_run_baseline_simulation():
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
     )
+    started = time.time()
     result = run_claude(
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
@@ -199,13 +202,17 @@ def test_run_baseline_simulation():
     statuses = result.results_for("get_run_status")
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
+    code_mode_run_id = None
+    if final_state == "unknown" and result.code_mode_tool_calls:
+        code_mode_run_id = successful_run_since(started)
+        final_state = "success" if code_mode_run_id else final_state
     assert final_state == "success", (
         f"Baseline simulation did not succeed (last status: {final_state})"
     )
 
     # Extract run_id from the tool call inputs
-    run_id = None
-    for call in result.mcp_tool_calls:
+    run_id = code_mode_run_id
+    for call in [] if run_id else result.mcp_tool_calls:
         if call["tool"].endswith("run_simulation"):
             # run_simulation returns the run_id
             continue
@@ -232,6 +239,7 @@ def test_run_retrofit_simulation():
         "/opt/comstock-measures/ChangeBuildingLocation"
         "/tests/USA_MA_Boston-Logan.Intl.AP.725090_TMY3.epw"
     )
+    started = time.time()
     result = run_claude(
         f"Load the model at {BASELINE_MODEL} using load_osm_model. "
         f"Then set the weather using change_building_location with "
@@ -254,13 +262,17 @@ def test_run_retrofit_simulation():
     statuses = result.results_for("get_run_status")
     final_state = ((statuses[-1].get("run", {}).get("status") or "unknown")
                    if statuses else "unknown").lower()
+    code_mode_run_id = None
+    if final_state == "unknown" and result.code_mode_tool_calls:
+        code_mode_run_id = successful_run_since(started)
+        final_state = "success" if code_mode_run_id else final_state
     assert final_state == "success", (
         f"Retrofit simulation did not succeed (last status: {final_state})"
     )
 
     # Extract run_id from tool call inputs
-    run_id = None
-    for call in result.mcp_tool_calls:
+    run_id = code_mode_run_id
+    for call in [] if run_id else result.mcp_tool_calls:
         if call["tool"].endswith("get_run_status"):
             run_id = call["input"].get("run_id", "")
             break
