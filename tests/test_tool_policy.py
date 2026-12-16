@@ -126,3 +126,20 @@ def test_http_code_mode_synthetic_tools_follow_policy():
             assert tools == {"get_schema", "execute"}, tools
 
         asyncio.run(_run())
+
+
+def test_http_code_mode_execute_runs_a_tool():
+    # Regression: the image installed plain fastmcp, so every CodeMode execute call failed
+    # with "CodeMode requires pydantic-monty" (needs the fastmcp[code-mode] extra)
+    _skip_unless_integration()
+    with http_server({"MCP_AUTH": "none", "OSMCP_CODE_MODE": "1"}) as (url, _proc):
+        async def _run():
+            async with http_session(url) as s:
+                res = await s.call_tool(
+                    "execute", {"code": 'return await call_tool("get_server_status", {})'})
+                assert res.isError is False, res.content
+                status = unwrap(res)
+                assert status["ok"] is True, status
+                assert status["run_root"] == "/runs"
+
+        asyncio.run(_run())
