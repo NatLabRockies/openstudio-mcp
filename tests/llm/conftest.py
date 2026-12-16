@@ -186,6 +186,26 @@ def summary_metric_euis(result) -> list[float]:
     return euis
 
 
+def successful_run_since(started: float) -> str | None:
+    """run_id of the newest run the server recorded as success after `started`.
+
+    Code Mode hides get_run_status results inside `execute` output, so setup
+    reads the server's own run_record.json instead. 5 s slack for the Docker
+    VM clock.
+    """
+    best = None
+    for rec in _RUNS_DIR.glob("run_*/run_record.json"):
+        try:
+            data = json.loads(rec.read_text())
+        except (OSError, ValueError):
+            continue
+        created = data.get("created_at") or 0
+        if data.get("status") == "success" and created >= started - 5 and (
+                best is None or created > best["created_at"]):
+            best = data
+    return best["run_id"] if best else None
+
+
 # File where test_01_setup saves the retrofit run_id for compare_runs tests
 _RETROFIT_RUN_ID_FILE = _RUNS_DIR / "llm-test-retrofit-run-id.txt"
 RETROFIT_RUN_ID_FILE = "/runs/llm-test-retrofit-run-id.txt"
