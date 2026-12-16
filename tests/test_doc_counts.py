@@ -77,6 +77,19 @@ def test_copilot_instructions_fit_review_read_limit():
     assert size <= 4000, f"copilot-instructions.md is {size} chars; review reads only the first 4000"
 
 
+@pytest.mark.parametrize("rule", sorted((REPO / ".claude/rules").glob("*.md")), ids=lambda p: p.name)
+def test_claude_rules_load_on_demand(rule):
+    # Regression: rules scoped with `globs:` (not a Claude Code key) or with no scope
+    # loaded into every session; only `paths:` makes a rule load on demand
+    frontmatter = rule.read_text(encoding="utf-8").split("---")[1]
+    block = re.search(r"^paths:\n((?:  - .+\n)+)", frontmatter, re.MULTILINE)
+    assert block, f"{rule.name} has no `paths:` list, so it loads in every session"
+    patterns = re.findall(r'- "(.+)"', block.group(1))
+    assert patterns, f"{rule.name}: `paths:` entries must be quoted globs"
+    dead = [p for p in patterns if not (REPO / p.removesuffix("/**")).exists()]
+    assert not dead, f"{rule.name}: `paths:` entries match nothing in the repo: {dead}"
+
+
 def test_contributor_docs_point_at_expected_tools_only():
     # Regression: README's contributor section told people to "bump counts in
     # tests/test_tool_baseline.py" — there are no counts to bump; the roster

@@ -1,7 +1,8 @@
 ---
 description: Recipes for adding HVAC component types and setpoint manager types
-globs:
-  - mcp_server/skills/component_properties/**
+paths:
+  - "mcp_server/skills/component_properties/**"
+  - "mcp_server/skills/loop_operations/**"
 ---
 
 ## Adding New Component Types

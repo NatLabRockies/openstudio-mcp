@@ -1,8 +1,7 @@
 ---
 description: Test quality rules — loaded when writing or reviewing tests
-globs:
-  - tests/**
-  - tests/llm/**
+paths:
+  - "tests/**"
 ---
 
 # Test Quality Rules
