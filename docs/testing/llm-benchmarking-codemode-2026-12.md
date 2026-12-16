@@ -27,7 +27,7 @@ Claude Code, FastMCP and the `fastmcp[code-mode]` extra have all changed since t
 | Server image | local build `openstudio-mcp:codemode-retest` (`sha256:af0178429746…`), including the `fastmcp[code-mode]` extra (#296) |
 | Harness | branch `test/opencode-llm-backend`: `59e8c8e` for the first pair of runs, `279faa5` for the repeats. The harness fixes are in #297. |
 | Suite | `test_01_setup.py` + `test_06_progressive.py`, 157 tests |
-| Budget | harness default `LLM_TESTS_TIMEOUT_BASE=120` (300 s for simulation cases), 0 retries. **Not** the 600 s budget of the current baseline, so not comparable with it. |
+| Budget | harness default `LLM_TESTS_TIMEOUT_BASE=120`, 300 s for the progressive simulation and results cases, 420 s for the two setup simulations (`test_01_setup.py`), 0 retries. **Not** the 600 s budget of the current baseline, so not comparable with it. |
 | Sandbox | `OSMCP_SANDBOX=posix`: with the default `auto`, Landlock blocks reads on Docker Desktop for Mac bind mounts and every measure fails (#299) |
 | Repeats | 3 per arm, 2026-12-15 and 2026-12-16 (macOS, Docker Desktop) |
 
@@ -91,16 +91,19 @@ before loading its schema.** It sends empty arguments (`{}`). In 34 to 42 of 157
 tests per run, at least one such call was rejected with "Missing required
 argument"; the agent then usually retried with arguments and finished the task.
 The pattern does not appear with tool search off, and appears once in three
-runs with Code Mode on. It is behind 27 of the 32 failures over the three
-runs, because the grader is strict about the first call: the first call
-returned `ok:false` (often an empty `load_osm_model`), or its pinned arguments
-were missing (set_wwr L2, create_loads L2, the replace_terminals L1 cases in
-every run). Tools with only optional arguments accept the empty call:
+runs with Code Mode on. In 26 of the 32 failures over the three runs, the
+first call to a tool the grader checks (one in the case's accepted set, or one
+with pinned arguments) had empty arguments. The grader is strict about that
+first call, so the test failed even when a retry succeeded: the call returned
+`ok:false`, or its pinned arguments were missing (set_wwr L2, create_loads L2,
+the replace_terminals L1 cases in every run). Empty calls to other tools, such
+as `load_osm_model`, are not graded and fail nothing by themselves. Tools with only optional arguments accept the empty call:
 `adjust_thermostat_setpoints` applied a zero offset before the agent called it
 again with `cooling_offset_f: 2` (thermostat L2 or L3, every run). The other
-five failures are run_simulation L1 and L2 (the same missing-weather first call
-as with tool search off), measure_replace_terminals L2 (a guessed argument name,
-then a measure error) and python_ems_control L3.
+six failures are run_simulation L1 and L2 (the same missing-weather first call
+as with tool search off, three in all), measure_replace_terminals L2 (a guessed
+argument name, then a measure error), python_ems_control L3 (first
+`create_python_plugin` call failed) and air_loop_details L2 (wrong tool).
 
 With Code Mode on, each test made about one ToolSearch call, which loaded the
 three Code Mode tools; the agent then worked through them, with none of April's
