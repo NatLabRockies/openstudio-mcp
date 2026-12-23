@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- **`import_floorspacejs`** assigns a space type that exists in openstudio-standards for all 14
+  building types. Hotels, warehouse, retail, restaurants, healthcare and schools got a
+  "WholeBuilding" name that does not exist, so `create_typical_building` failed with "no
+  conditioned zones". Office types are unchanged (#310).
+
 ## [1.3.1] - 2026-11-08
 
 Changes since 1.3.0. Every merged pull request is listed in the

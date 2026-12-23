@@ -499,22 +499,25 @@ def set_window_to_wall_ratio(
 # Mapping from DOE prototype names to openstudio-standards internal names.
 # The bar measure uses "Office" (not "SmallOffice") as standardsBuildingType
 # and "WholeBuilding - Sm Office" as standardsSpaceType.
+# Only offices have a "WholeBuilding" space type. The rest use the type marked
+# default: true in openstudio-standards create_typical/space_type_ratios.rb; an
+# unknown name gets no loads or thermostats, so create_typical_building fails.
 _STANDARDS_BUILDING_INFO: dict[str, tuple[str, str]] = {
     # prototype → (standardsBuildingType, standardsSpaceType)
     "SmallOffice": ("Office", "WholeBuilding - Sm Office"),
     "MediumOffice": ("Office", "WholeBuilding - Md Office"),
     "LargeOffice": ("Office", "WholeBuilding - Lg Office"),
-    "SmallHotel": ("SmallHotel", "WholeBuilding - Sm Hotel"),
-    "LargeHotel": ("LargeHotel", "WholeBuilding - Lg Hotel"),
-    "Warehouse": ("Warehouse", "WholeBuilding - Warehouse"),
-    "RetailStandalone": ("Retail", "WholeBuilding - Retail"),
-    "RetailStripmall": ("StripMall", "WholeBuilding - Retail"),
-    "QuickServiceRestaurant": ("QuickServiceRestaurant", "WholeBuilding - Dining"),
-    "FullServiceRestaurant": ("FullServiceRestaurant", "WholeBuilding - Dining"),
-    "Hospital": ("Hospital", "WholeBuilding - Healthcare"),
-    "Outpatient": ("Outpatient", "WholeBuilding - Healthcare"),
-    "PrimarySchool": ("PrimarySchool", "WholeBuilding"),
-    "SecondarySchool": ("SecondarySchool", "WholeBuilding"),
+    "SmallHotel": ("SmallHotel", "GuestRoom123Occ"),
+    "LargeHotel": ("LargeHotel", "GuestRoom"),
+    "Warehouse": ("Warehouse", "Bulk"),
+    "RetailStandalone": ("Retail", "Retail"),
+    "RetailStripmall": ("StripMall", "Strip mall - type 3"),
+    "QuickServiceRestaurant": ("QuickServiceRestaurant", "Dining"),
+    "FullServiceRestaurant": ("FullServiceRestaurant", "Dining"),
+    "Hospital": ("Hospital", "PatRoom"),
+    "Outpatient": ("Outpatient", "Exam"),
+    "PrimarySchool": ("PrimarySchool", "Classroom"),
+    "SecondarySchool": ("SecondarySchool", "Classroom"),
 }
 
 
