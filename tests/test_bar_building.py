@@ -3,6 +3,7 @@
 Tests create_bar_building, create_new_building, and the bar→typical chain.
 """
 import asyncio
+import json
 import uuid
 from pathlib import Path
 
@@ -326,6 +327,87 @@ def test_floorspacejs_to_typical():
                 counts = summary.get("counts", summary.get("summary", {}))
                 total_hvac = counts.get("air_loops", 0) + counts.get("zone_hvac_equipment", 0)
                 assert total_hvac > 0, f"No HVAC: {counts}"
+
+    asyncio.run(_run())
+
+
+# --- Test 9b: every building type maps to a space type that exists ---
+@pytest.mark.integration
+def test_floorspacejs_space_types_exist_in_standards():
+    """The space type assigned for each building type is one openstudio-standards knows."""
+    # Regression: 11 of 14 building types got a "WholeBuilding..." space type that does not
+    # exist, so create_typical_building failed with "no conditioned zones"
+    if not integration_enabled():
+        pytest.skip("integration disabled")
+
+    building_types = [
+        "SmallOffice", "MediumOffice", "LargeOffice", "SmallHotel", "LargeHotel",
+        "Warehouse", "RetailStandalone", "RetailStripmall", "QuickServiceRestaurant",
+        "FullServiceRestaurant", "Hospital", "Outpatient", "PrimarySchool", "SecondarySchool",
+    ]
+
+    # Read the gem's own table: the SDK's suggestedStandardsSpaceTypes() also lists names the
+    # gem has no data for, so it cannot catch this.
+    tables = list(Path("/var/oscli/gems").rglob("ashrae_90_1_2019.spc_typ.json"))
+    assert len(tables) == 1, f"openstudio-standards space type table: {tables}"
+    rows = json.loads(tables[0].read_text(encoding="utf-8"))["space_types"]
+    known = {(row["building_type"], row["space_type"]) for row in rows}
+
+    async def _run():
+        invalid = {}
+        async with stdio_client(server_params()) as (r, w):
+            async with ClientSession(r, w) as s:
+                await s.initialize()
+                for building_type in building_types:
+                    imp = unwrap(await s.call_tool("import_floorspacejs", {
+                        "floorplan_path": SDDC_FLOORPLAN,
+                        "building_type": building_type,
+                        "match": False,
+                    }))
+                    assert imp["ok"] is True, f"import failed: {imp}"
+                    assigned = {st["standards_space_type"] for st in imp["space_types"]}
+                    assert len(assigned) == 1, f"{building_type}: {assigned}"
+                    info = unwrap(await s.call_tool("get_building_info", {}))
+                    pair = (info["building"]["standards_building_type"], assigned.pop())
+                    if pair not in known:
+                        invalid[building_type] = pair
+        assert invalid == {}
+
+    asyncio.run(_run())
+
+
+# --- Test 9c: a non-office building type completes the typical workflow ---
+@pytest.mark.integration
+def test_floorspacejs_school_to_typical():
+    """Import as PrimarySchool -> weather -> create_typical gives classroom loads and HVAC."""
+    # Regression: create_typical_building failed after importing any non-office building type
+    if not integration_enabled():
+        pytest.skip("integration disabled")
+
+    async def _run():
+        async with stdio_client(server_params()) as (r, w):
+            async with ClientSession(r, w) as s:
+                await s.initialize()
+                imp = unwrap(await s.call_tool("import_floorspacejs", {
+                    "floorplan_path": SDDC_FLOORPLAN,
+                    "building_type": "PrimarySchool",
+                }))
+                assert imp["ok"] is True, f"import failed: {imp}"
+                wr = unwrap(await s.call_tool("change_building_location", {
+                    "weather_file": COMSTOCK_EPW,
+                }))
+                assert wr["ok"] is True, f"change_building_location failed: {wr}"
+                typ = unwrap(await s.call_tool("create_typical_building", {
+                    "building_type": "PrimarySchool",
+                }))
+                assert typ["ok"] is True, f"create_typical failed: {typ}"
+
+                info = unwrap(await s.call_tool("get_building_info", {}))["building"]
+                # Classroom lighting; an office import of the same plan gives 6.82
+                assert info["lighting_power_per_floor_area_w_m2"] == pytest.approx(7.57, rel=0.01)
+                summary = unwrap(await s.call_tool("get_model_summary", {}))
+                counts = summary.get("counts", summary.get("summary", {}))
+                assert counts["air_loops"] == 44, f"expected one air loop per zone: {counts}"
 
     asyncio.run(_run())
 
