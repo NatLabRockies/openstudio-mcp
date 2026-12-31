@@ -5,7 +5,6 @@ Split out of tools.py (plant / zone equipment) to keep both files under the
 """
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from mcp_server.skills.loop_operations import air_loop_supply, setpoint_managers
@@ -25,7 +24,7 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
         insert_before: str | None = None,
         insert_after: str | None = None,
         plant_loop_name: str | None = None,
-    ) -> str:
+    ):
         """Create a coil or fan and put it on an existing air loop's supply branch.
 
         Appends at the downstream end (just before the supply outlet node) unless
@@ -54,17 +53,17 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
             JSON: air_loop, component_name, component_type, plant_loop, supply_order
             (full ordered list of {name, type} on the supply branch)
         """
-        return json.dumps(air_loop_supply.add_air_loop_supply_component(
+        return air_loop_supply.add_air_loop_supply_component(
             air_loop_name=air_loop_name, component_type=component_type,
             component_name=component_name, insert_before=insert_before,
             insert_after=insert_after, plant_loop_name=plant_loop_name,
-        ), indent=2)
+        )
 
     @mcp.tool(tags={"hvac"}, name="remove_air_loop_supply_component")
     def remove_air_loop_supply_component_tool(
         air_loop_name: str,
         component_name: str,
-    ) -> str:
+    ):
         """Remove a coil or fan from an air loop's supply branch.
 
         Safer than delete_object: checks the component is on THIS loop, and keeps
@@ -82,9 +81,9 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
             JSON: removed {name, type}, moved_setpoint_managers,
             dropped_setpoint_managers, supply_order
         """
-        return json.dumps(air_loop_supply.remove_air_loop_supply_component(
+        return air_loop_supply.remove_air_loop_supply_component(
             air_loop_name=air_loop_name, component_name=component_name,
-        ), indent=2)
+        )
 
     @mcp.tool(tags={"hvac"}, name="replace_air_loop_supply_component")
     def replace_air_loop_supply_component_tool(
@@ -93,7 +92,7 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
         new_component_type: str,
         new_component_name: str | None = None,
         plant_loop_name: str | None = None,
-    ) -> str:
+    ):
         """Swap a coil or fan on an air loop's supply branch for a new type, in place.
 
         Keeps the branch position and, by default, the old name (so downstream
@@ -121,11 +120,11 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
             JSON: removed {name, type}, added {name, type}, plant_loop,
             moved_setpoint_managers, dropped_setpoint_managers, supply_order
         """
-        return json.dumps(air_loop_supply.replace_air_loop_supply_component(
+        return air_loop_supply.replace_air_loop_supply_component(
             air_loop_name=air_loop_name, component_name=component_name,
             new_component_type=new_component_type, new_component_name=new_component_name,
             plant_loop_name=plant_loop_name,
-        ), indent=2)
+        )
 
     @mcp.tool(tags={"hvac"}, name="add_setpoint_manager")
     def add_setpoint_manager_tool(
@@ -141,7 +140,7 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
         control_zone_name: str | None = None,
         control_variable: str | None = None,
         replace_existing: bool = False,
-    ) -> str:
+    ):
         """Create a setpoint manager on an air loop or plant loop node.
 
         Placement: node="supply_outlet" (default) | "supply_inlet" | "mixed_air"
@@ -185,16 +184,16 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
             JSON: name, spm_type, control_variable, loop, loop_type, node_name, replaced,
             setpoint_managers_on_node
         """
-        return json.dumps(setpoint_managers.add_setpoint_manager(
+        return setpoint_managers.add_setpoint_manager(
             spm_type=spm_type, name=name, air_loop_name=air_loop_name,
             plant_loop_name=plant_loop_name, node=node, after_component=after_component,
             schedule_name=schedule_name, cooling_schedule_name=cooling_schedule_name,
             heating_schedule_name=heating_schedule_name, control_zone_name=control_zone_name,
             control_variable=control_variable, replace_existing=replace_existing,
-        ), indent=2)
+        )
 
     @mcp.tool(tags={"hvac"}, name="remove_setpoint_manager")
-    def remove_setpoint_manager_tool(name: str) -> str:
+    def remove_setpoint_manager_tool(name: str):
         """Delete a setpoint manager by name (any of the 7 supported types).
 
         Other setpoint managers on the same node are untouched. If the node is a
@@ -208,4 +207,4 @@ def register_air_loop_tools(mcp: FastMCP) -> None:
         Returns:
             JSON: removed, spm_type, node_name, remaining_on_node, warnings
         """
-        return json.dumps(setpoint_managers.remove_setpoint_manager(name=name), indent=2)
+        return setpoint_managers.remove_setpoint_manager(name=name)

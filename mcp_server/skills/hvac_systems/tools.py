@@ -1,7 +1,6 @@
 """MCP tool registrations for HVAC systems skill."""
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from mcp_server.osm_helpers import parse_str_list
@@ -22,7 +21,7 @@ def register(mcp: FastMCP) -> None:
         cooling_fuel: str = "Electricity",
         economizer: bool = True,
         system_name: str | None = None,
-    ) -> str:
+    ):
         """Add HVAC / heating and cooling system to the building.
         Use this to wire ASHRAE baseline systems (don't write HVAC setup scripts).
         These are generic wiring templates without standards tuning; to swap a
@@ -47,7 +46,7 @@ def register(mcp: FastMCP) -> None:
             heating_fuel: NaturalGas | Electricity | DistrictHeating
             cooling_fuel: Electricity | DistrictCooling
         """
-        result = operations.add_baseline_system(
+        return operations.add_baseline_system(
             system_type=system_type,
             thermal_zone_names=parse_str_list(thermal_zone_names),
             heating_fuel=heating_fuel,
@@ -55,28 +54,25 @@ def register(mcp: FastMCP) -> None:
             economizer=economizer,
             system_name=system_name,
         )
-        return json.dumps(result, indent=2)
 
     @mcp.tool(tags={"hvac"}, name="list_baseline_systems")
-    def list_baseline_systems_tool() -> str:
+    def list_baseline_systems_tool():
         """List all 10 ASHRAE 90.1 Appendix G baseline system types plus DOAS, VRF, radiant templates.
         Returns system number, description, components, and applicable building types."""
-        result = operations.list_baseline_systems()
-        return json.dumps(result, indent=2)
+        return operations.list_baseline_systems()
 
     @mcp.tool(tags={"hvac"}, name="get_baseline_system_info")
-    def get_baseline_system_info_tool(system_type: int) -> str:
+    def get_baseline_system_info_tool(system_type: int):
         """Get detailed info for a specific ASHRAE baseline system type (1-10).
         Returns system description, zones served, components, and capacity."""
-        result = operations.get_baseline_system_info(system_type)
-        return json.dumps(result, indent=2)
+        return operations.get_baseline_system_info(system_type)
 
     @mcp.tool(tags={"hvac"}, name="replace_air_terminals")
     def replace_air_terminals_tool(
         air_loop_name: str,
         terminal_type: str,
         terminal_options: dict | None = None,
-    ) -> str:
+    ):
         """Replace all air terminals on an air loop with a new type.
         Supports VAV, PIU/PFP, four-pipe beam, cooled beam, constant volume terminals.
 
@@ -87,19 +83,18 @@ def register(mcp: FastMCP) -> None:
                 FourPipeBeam = 4-pipe active beam (CHW+HW, heating+cooling). Best for perimeter/cold climates.
             terminal_options: Optional dict: min_airflow_fraction (0-1), fan_power_w_per_cfm
         """
-        result = operations.replace_air_terminals(
+        return operations.replace_air_terminals(
             air_loop_name=air_loop_name,
             terminal_type=terminal_type,
             terminal_options=terminal_options,
         )
-        return json.dumps(result, indent=2)
 
     @mcp.tool(tags={"hvac"}, name="replace_zone_terminal")
     def replace_zone_terminal_tool(
         zone_name: str,
         terminal_type: str,
         terminal_options: dict | None = None,
-    ) -> str:
+    ):
         """Replace the air terminal on a single zone (vs replace_air_terminals for all zones on a loop).
         Supports VAV, PIU/PFP, four-pipe beam, cooled beam, constant volume terminals.
 
@@ -110,12 +105,11 @@ def register(mcp: FastMCP) -> None:
                 FourPipeBeam = 4-pipe active beam (CHW+HW, heating+cooling). Best for perimeter/cold climates.
             terminal_options: Optional dict: min_airflow_fraction (0-1)
         """
-        result = operations.replace_zone_terminal(
+        return operations.replace_zone_terminal(
             zone_name=zone_name,
             terminal_type=terminal_type,
             terminal_options=terminal_options,
         )
-        return json.dumps(result, indent=2)
 
     @mcp.tool(tags={"hvac"}, name="add_doas_system")
     def add_doas_system_tool(
@@ -127,7 +121,7 @@ def register(mcp: FastMCP) -> None:
         heating_fuel: str = "NaturalGas",
         cooling_fuel: str = "Electricity",
         availability_schedule_name: str | None = None,
-    ) -> str:
+    ):
         """Add dedicated outdoor air system (DOAS) with zone equipment.
         Ventilation-only air loop with optional ERV, paired with fan coil, radiant,
         or chilled beam zone conditioning. Plant loops auto-wired. The DOAS loop
@@ -148,7 +142,7 @@ def register(mcp: FastMCP) -> None:
             availability_schedule_name: Optional schedule name — shuts the DOAS
                 fan off when unoccupied (zone equipment still holds setback)
         """
-        result = operations.add_doas_system(
+        return operations.add_doas_system(
             thermal_zone_names=parse_str_list(thermal_zone_names),
             system_name=system_name,
             energy_recovery=energy_recovery,
@@ -158,7 +152,6 @@ def register(mcp: FastMCP) -> None:
             cooling_fuel=cooling_fuel,
             availability_schedule_name=availability_schedule_name,
         )
-        return json.dumps(result, indent=2)
 
     @mcp.tool(tags={"hvac"}, name="add_vrf_system")
     def add_vrf_system_tool(
@@ -166,7 +159,7 @@ def register(mcp: FastMCP) -> None:
         system_name: str = "VRF",
         heat_recovery: bool = True,
         outdoor_unit_capacity_w: float | None = None,
-    ) -> str:
+    ):
         """Add variable refrigerant flow (VRF) multi-zone heat pump system.
         Creates single outdoor unit with individual zone terminals. Heat recovery enables
         simultaneous heating/cooling across zones.
@@ -180,13 +173,12 @@ def register(mcp: FastMCP) -> None:
             heat_recovery: Enable heat recovery mode (default True)
             outdoor_unit_capacity_w: Capacity in Watts (autosize if None)
         """
-        result = operations.add_vrf_system(
+        return operations.add_vrf_system(
             thermal_zone_names=parse_str_list(thermal_zone_names),
             system_name=system_name,
             heat_recovery=heat_recovery,
             outdoor_unit_capacity_w=outdoor_unit_capacity_w,
         )
-        return json.dumps(result, indent=2)
 
     @mcp.tool(tags={"hvac"}, name="add_radiant_system")
     def add_radiant_system_tool(
@@ -196,7 +188,7 @@ def register(mcp: FastMCP) -> None:
         ventilation_system: str = "DOAS",
         heating_fuel: str = "NaturalGas",
         cooling_fuel: str = "Electricity",
-    ) -> str:
+    ):
         """Add low-temperature radiant floor heating / ceiling cooling system.
         Creates hydronic radiant surfaces with low-temp plant loops (auto-wired).
         Optionally adds DOAS for ventilation.
@@ -208,7 +200,7 @@ def register(mcp: FastMCP) -> None:
             heating_fuel: NaturalGas | Electricity | DistrictHeating
             cooling_fuel: Electricity | DistrictCooling
         """
-        result = operations.add_radiant_system(
+        return operations.add_radiant_system(
             thermal_zone_names=parse_str_list(thermal_zone_names),
             system_name=system_name,
             radiant_type=radiant_type,
@@ -216,4 +208,3 @@ def register(mcp: FastMCP) -> None:
             heating_fuel=heating_fuel,
             cooling_fuel=cooling_fuel,
         )
-        return json.dumps(result, indent=2)

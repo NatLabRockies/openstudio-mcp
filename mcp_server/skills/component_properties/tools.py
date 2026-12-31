@@ -16,16 +16,16 @@ def register(mcp: FastMCP) -> None:
     # list_hvac_components removed in Phase C — use list_model_objects + loop detail tools
 
     @mcp.tool(tags={"hvac"}, name="get_component_properties")
-    def get_component_properties_tool(component_name: str) -> str:
+    def get_component_properties_tool(component_name: str):
         """Get all readable properties for a named HVAC component (boiler efficiency, chiller COP, coil capacity, fan pressure, pump head, etc.).
 
         Args:
             component_name: Exact name of the HVAC component
         """
-        return json.dumps(operations.get_component_properties(component_name), indent=2)
+        return operations.get_component_properties(component_name)
 
     @mcp.tool(tags={"hvac"}, name="set_component_properties")
-    def set_component_properties_tool(component_name: str, properties: str) -> str:
+    def set_component_properties_tool(component_name: str, properties: str):
         """Modify boiler, chiller, coil, fan, pump, or other HVAC component settings.
 
         Args:
@@ -36,13 +36,13 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
-        return json.dumps(operations.set_component_properties(component_name, props), indent=2)
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
+        return operations.set_component_properties(component_name, props)
 
     # --- 5B: Controls & Setpoints ---
 
     @mcp.tool(tags={"hvac"}, name="set_economizer_properties")
-    def set_economizer_properties_tool(air_loop_name: str, properties: str) -> str:
+    def set_economizer_properties_tool(air_loop_name: str, properties: str):
         """Modify outdoor air economizer settings: dry-bulb/enthalpy limit, damper control.
 
         Available properties:
@@ -58,11 +58,11 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
-        return json.dumps(operations.set_economizer_properties(air_loop_name, props), indent=2)
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
+        return operations.set_economizer_properties(air_loop_name, props)
 
     @mcp.tool(tags={"hvac"}, name="set_sizing_properties")
-    def set_sizing_properties_tool(loop_name: str, properties: str) -> str:
+    def set_sizing_properties_tool(loop_name: str, properties: str):
         """Set plant loop sizing: exit temperature, temperature difference, loop type.
 
         Available properties:
@@ -77,11 +77,11 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
-        return json.dumps(operations.set_sizing_properties(loop_name, props), indent=2)
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
+        return operations.set_sizing_properties(loop_name, props)
 
     @mcp.tool(tags={"hvac"}, name="set_sizing_system_properties")
-    def set_sizing_system_properties_tool(air_loop_name: str, properties: str) -> str:
+    def set_sizing_system_properties_tool(air_loop_name: str, properties: str):
         """Set air loop sizing: supply air temperature, outdoor air fraction, flow rate method, design day.
 
         Properties: type_of_load_to_size_on, central_cooling/heating_design_supply_air_temperature,
@@ -95,20 +95,20 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
-        return json.dumps(operations.set_sizing_system_properties(air_loop_name, props), indent=2)
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
+        return operations.set_sizing_system_properties(air_loop_name, props)
 
     @mcp.tool(tags={"hvac"}, name="get_sizing_system_properties")
-    def get_sizing_system_properties_tool(air_loop_name: str) -> str:
+    def get_sizing_system_properties_tool(air_loop_name: str):
         """Read air loop sizing parameters: supply air temperature, OA fraction, flow rate method.
 
         Args:
             air_loop_name: Name of the air loop
         """
-        return json.dumps(operations.get_sizing_system_properties(air_loop_name), indent=2)
+        return operations.get_sizing_system_properties(air_loop_name)
 
     @mcp.tool(tags={"hvac"}, name="set_sizing_zone_properties")
-    def set_sizing_zone_properties_tool(zone_names: str, properties: str) -> str:
+    def set_sizing_zone_properties_tool(zone_names: str, properties: str):
         """Set zone sizing: design air flow, cooling/heating supply air temperature.
 
         Properties: zone_cooling/heating_design_supply_air_temperature,
@@ -123,7 +123,7 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
         try:
             if isinstance(zone_names, str) and zone_names.startswith("["):
                 names = json.loads(zone_names)
@@ -131,19 +131,19 @@ def register(mcp: FastMCP) -> None:
                 names = [zone_names]
         except json.JSONDecodeError:
             names = [zone_names]
-        return json.dumps(operations.set_sizing_zone_properties(names, props), indent=2)
+        return operations.set_sizing_zone_properties(names, props)
 
     @mcp.tool(tags={"hvac"}, name="get_sizing_zone_properties")
-    def get_sizing_zone_properties_tool(zone_name: str) -> str:
+    def get_sizing_zone_properties_tool(zone_name: str):
         """Read zone sizing parameters: design air flow, supply temperatures, DOAS settings.
 
         Args:
             zone_name: Name of the thermal zone
         """
-        return json.dumps(operations.get_sizing_zone_properties(zone_name), indent=2)
+        return operations.get_sizing_zone_properties(zone_name)
 
     @mcp.tool(tags={"hvac"}, name="get_setpoint_manager_properties")
-    def get_setpoint_manager_properties_tool(setpoint_name: str) -> str:
+    def get_setpoint_manager_properties_tool(setpoint_name: str):
         """Get setpoint manager properties: supply air temperature reset, OA reset, scheduled, follow OAT.
         Supports: SingleZoneReheat, Scheduled, Warmest, Coldest,
         FollowOutdoorAirTemperature, OutdoorAirReset, ScheduledDualSetpoint.
@@ -151,10 +151,10 @@ def register(mcp: FastMCP) -> None:
         Args:
             setpoint_name: Name of the setpoint manager
         """
-        return json.dumps(operations.get_setpoint_manager_properties(setpoint_name), indent=2)
+        return operations.get_setpoint_manager_properties(setpoint_name)
 
     @mcp.tool(tags={"hvac"}, name="set_setpoint_manager_properties")
-    def set_setpoint_manager_properties_tool(setpoint_name: str, properties: str) -> str:
+    def set_setpoint_manager_properties_tool(setpoint_name: str, properties: str):
         """Modify setpoint manager parameters (temperature reset, OA reset, schedule, follow OAT).
         Supports 7 SPM types: SingleZoneReheat, Scheduled, Warmest, Coldest,
         FollowOutdoorAirTemperature, OutdoorAirReset, ScheduledDualSetpoint.
@@ -167,5 +167,5 @@ def register(mcp: FastMCP) -> None:
         try:
             props = json.loads(properties) if isinstance(properties, str) else properties
         except json.JSONDecodeError as e:
-            return json.dumps({"ok": False, "error": f"Invalid JSON: {e}"})
-        return json.dumps(operations.set_setpoint_manager_properties(setpoint_name, props), indent=2)
+            return {"ok": False, "error": f"Invalid JSON: {e}"}
+        return operations.set_setpoint_manager_properties(setpoint_name, props)
