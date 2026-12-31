@@ -36,6 +36,26 @@ def test_list_baseline_systems():
     asyncio.run(_run())
 
 
+def test_list_baseline_systems_structured_content():
+    # Regression: #287 — list_baseline_systems was declared -> str, so FastMCP
+    # double-encoded its JSON under structuredContent["result"] instead of
+    # exposing ok and baseline_systems at the top level
+    async def _run():
+        sp = server_params()
+
+        async with stdio_client(sp) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                result = await session.call_tool("list_baseline_systems", {})
+                assert result.structuredContent is not None
+                assert result.structuredContent["ok"] is True
+                assert len(result.structuredContent["baseline_systems"]) == 10
+                assert "result" not in result.structuredContent
+
+    asyncio.run(_run())
+
+
 def test_get_baseline_system_info():
     """Test getting info for specific baseline system."""
     # Validates: get_baseline_system_info returns PTAC name and heating/cooling fields for System 1
